@@ -1,0 +1,42 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${workspaceFolder}/.vscode/browse.vc.db",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/nadi/rover_ws/install/rover_planning/include/**",
+        "/home/nadi/rover_ws/install/rover_msgs/include/**",
+        "/home/nadi/rover_ws/install/rover_motion/include/**",
+        "/home/nadi/rover_ws/install/rover_mapping/include/**",
+        "/home/nadi/rover_ws/install/rover_localization/include/**",
+        "/home/nadi/rover_ws/install/rover_firmware/include/**",
+        "/home/nadi/rover_ws/install/rover_controller/include/**",
+        "/home/nadi/ros2_ws/install/my_robot_interfaces/include/**",
+        "/home/nadi/ros2_ws/install/examples_rclcpp_cbg_executor/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_planning/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_cpp_examples/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_msgs/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_motion/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_mapping/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_localization/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_firmware/include/**",
+        "/home/nadi/bumperbot_ws/install/bumperbot_controller/include/**",
+        "/home/nadi/colcon_ws/install/turtlebot3_gazebo/include/**",
+        "/home/nadi/colcon_ws/install/turtlebot3_fake_node/include/**",
+        "/home/nadi/colcon_ws/install/reach_wall_action/include/**",
+        "/home/nadi/colcon_ws/install/my_own_srv/include/**",
+        "/opt/ros/humble/include/**",
+        "/home/nadi/arm_ws/src/arm_description/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ros2",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++17"
+    }
+  ],
+  "version": 4
+}
