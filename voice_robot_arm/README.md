@@ -5,6 +5,31 @@
 
 ---
 
+## 0. Complete Documentation Index (For Ahmed & Bassam)
+
+### For Ahmed (ROS 2, MoveIt 2, `ros2_control` & Hardware Integration)
+| Guide | Purpose |
+|---|---|
+| **[FRIEND_ROS2_HARDWARE_HANDOFF.md](docs/FRIEND_ROS2_HARDWARE_HANDOFF.md)** | Full ROS 2 & hardware specification for Ahmed: live `arm_ws` URDF/controller audit, `joint_5` mimic mismatch details, missing `armInterface` / Arduino / `LICENSE` findings, A–G preparation checklist, proposed HTTP/WebSocket bridge contract, and 9-stage hardware plan. |
+| **[INTEGRATION_REQUIREMENTS.md](docs/INTEGRATION_REQUIREMENTS.md)** | Concise technical checklist of ROS 2 / MoveIt 2 / Arduino contracts required before replacing `ExternalRobotStubAdapter`. |
+| **[TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md)** | Package ownership boundaries, contract versioning, and the **Return Checklist** Ahmed fills out when his ROS 2 hardware side is ready. |
+| **[API_SPECIFICATION.md](docs/API_SPECIFICATION.md)** | Complete REST, WebSocket (`/ws/simulator`), error code, and idempotency specification exposed by FastAPI. |
+| **[CONNECTING_REAL_ROBOT.md](docs/CONNECTING_REAL_ROBOT.md)** | Step-by-step architecture & safety rules for later connecting Ahmed's ROS 2 robot bridge cleanly behind `ENABLE_HARDWARE_MODE`. |
+
+### System Overview, Daily Usage & Extension Guides (For Bassam)
+| Guide | Purpose |
+|---|---|
+| **[PROJECT_OVERVIEW_FOR_OWNER.md](docs/PROJECT_OVERVIEW_FOR_OWNER.md)** | Plain-English explanation of Flutter, FastAPI, Python simulator, Three.js visualizer, WebSocket, Bearer token, ROS 2, MoveIt 2, `ros2_control`, and Arduino. |
+| **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** | End-to-end architecture diagrams, lifecycle states, URDF joint specs, and security assumptions. |
+| **[USER_START_HERE.md](docs/USER_START_HERE.md)** | First-time laptop & phone setup, `.env` / `API_AUTH_TOKEN` setup, Wi-Fi/USB connection, and 6 hands-on simulation test cases. |
+| **[COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md)** | Complete table of all `10` provisional commands and supported English, Arabic, and Egyptian Arabic (`ar_EG`) phrases. |
+| **[ADDING_NEW_COMMANDS.md](docs/ADDING_NEW_COMMANDS.md)** | Step-by-step tutorial showing how to safely add new voice phrases or new allowlisted simulator commands. |
+| **[TESTING_AND_TROUBLESHOOTING_FOR_OWNER.md](docs/TESTING_AND_TROUBLESHOOTING_FOR_OWNER.md)** | PowerShell verification commands, ADB/backend log checks, and troubleshooting table. |
+| **[ANDROID_BUILD_AND_RELEASE.md](docs/ANDROID_BUILD_AND_RELEASE.md)** | Debug APK build/update steps and Debug vs. Release HTTP security configuration. |
+| **[TEST_REPORT.md](docs/TEST_REPORT.md)** & **[TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** | Verified automated test coverage and quick fixes. |
+
+---
+
 ## 1. Repository Layout
 
 ```text
@@ -145,7 +170,7 @@ All commands are strictly allowlisted (no arbitrary joint angles, digits, speeds
 ## 7. Simulation vs. Future ROS 2 Hardware Integration
 
 - **Currently Simulation Only:** Voice capture, bilingual NLU, allowlist validation, Bearer auth, idempotency, URDF joint-clamping simulation, WebSocket live updates, and embedded 3D visualization.
-- **Pending Ahmed's ROS 2 & Hardware Work (see `docs/FRIEND_ROS2_HARDWARE_HANDOFF.md` & `docs/INTEGRATION_REQUIREMENTS.md`):**
+- **Pending Ahmed's ROS 2 & Hardware Work (see [FRIEND_ROS2_HARDWARE_HANDOFF.md](docs/FRIEND_ROS2_HARDWARE_HANDOFF.md), [INTEGRATION_REQUIREMENTS.md](docs/INTEGRATION_REQUIREMENTS.md) & [TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md)):**
   1. Implementing the missing `arm_controller/armInterface` C++ hardware plugin and Arduino firmware.
   2. Resolving the `joint_5` mimic vs. controller configuration mismatches across `arm_controllers.yaml`, `moveit_controllers.yaml`, and `arm.srdf`.
   3. Confirming ROS 2 distribution/launch steps, STL `LICENSE` declaration, MoveIt 2 planning, independent physical E-Stop wiring, and defining the authenticated ROS 2 bridge API that replaces `ExternalRobotStubAdapter`.
