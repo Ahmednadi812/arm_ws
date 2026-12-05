@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VoiceRobotArm 3D Simulator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      touch-action: none;
+    }
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      line-height: 1.35;
+      backdrop-filter: blur(6px);
+    }
+    .badge-sim {
+      border-color: #f59e0b;
+      color: #fde68a;
+      font-weight: 700;
+    }
+    .badge-estop {
+      border-color: #ef4444;
+      background: rgba(127, 29, 29, 0.9);
+      color: #fecaca;
+      font-weight: 700;
+    }
+    .controls {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .standalone-auth {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      display: flex;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      padding: 6px 8px;
+      border-radius: 10px;
+    }
+    .standalone-auth input {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      width: 150px;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <div class="hud-top">
+      <div id="mode-badge" class="badge badge-sim">
+        SIMULATION MODE &bull; 5-DOF URDF Kinematic Model (Provisional Geometry)
+      </div>
+      <div id="state-badge" class="badge">
+        State: <span id="motion-state">IDLE</span> | Gripper: <span id="gripper-state">OPEN</span>
+      </div>
+    </div>
+
+    <div id="standalone-auth" class="standalone-auth" style="display:none;">
+      <input id="token-input" type="password" placeholder="API Bearer Token" />
+      <button onclick="connectStandalone()">Connect</button>
+    </div>
+
+    <div class="controls">
+      <button onclick="window.resetCamera()">Reset Camera</button>
+    </div>
+  </div>
+
+  <script src="/static/sim_viewer/three.min.js"></script>
+  <script src="/static/sim_viewer/OrbitControls.js"></script>
+  <script>
+    (function () {
+      const container = document.getElementById('canvas-container');
+      const params = new URLSearchParams(window.location.search);
+      const isEmbedded = params.get('embedded') === '1';
+
+      if (!isEmbedded) {
+        document.getElementById('standalone-auth').style.display = 'flex';
+      }
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+
+      const camera = new THREE.PerspectiveCamera(
+        48,
+        container.clientWidth / Math.max(container.clientHeight, 1),
+        0.05,
+        50
+      );
+      const DEFAULT_CAM_POS = new THREE.Vector3(2.2, 1.9, 2.4);
+      const DEFAULT_TARGET = new THREE.Vector3(0, 0.9, 0.2);
+      camera.position.copy(DEFAULT_CAM_POS);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.target.copy(DEFAULT_TARGET);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minDistance = 1.0;
+      controls.maxDistance = 6.5;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.update();
+
+      // Lighting and floor reference grid
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      keyLight.position.set(3, 5, 4);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+      fillLight.position.set(-3, 2, -3);
+      scene.add(fillLight);
+
+      const grid = new THREE.GridHelper(4.5, 18, 0x334155, 0x1e293b);
+      scene.add(grid);
+      const axesHelper = new THREE.AxesHelper(0.35);
+      scene.add(axesHelper);
+
+      // Materials
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.25 });
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 });
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4, metalness: 0.3 });
+      const upperArmMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.4, metalness: 0.3 });
+      const jointMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.5 });
+      const gripperMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.4 });
+      const camMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4, metalness: 0.2 });
+
+      // Convert ROS Z-up right-handed URDF space to Three.js Y-up space cleanly
+      const rosRoot = new THREE.Group();
+      rosRoot.rotation.x = -Math.PI / 2;
+      scene.add(rosRoot);
+
+      // 1. base_link (world -> base_link fixed)
+      const basePedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.34, 0.307, 28),
+        baseMat
+      );
+      basePedestal.rotation.x = Math.PI / 2;
+      basePedestal.position.set(0, 0, 0.1535);
+      rosRoot.add(basePedestal);
+
+      // rgb_camera fixed on base_link (origin xyz="0 0.45 0.2")
+      const camHousing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.08), camMat);
+      camHousing.position.set(0, 0.45, 0.2);
+      rosRoot.add(camHousing);
+
+      // 2. joint_1 (revolute around Z at xyz="0 0 0.307") -> base_plate
+      const joint1Group = new THREE.Group();
+      joint1Group.position.set(0, 0, 0.307);
+      rosRoot.add(joint1Group);
+
+      const basePlateMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.08, 28),
+        plateMat
+      );
+      basePlateMesh.rotation.x = Math.PI / 2;
+      basePlateMesh.position.set(0, 0, 0.04);
+      joint1Group.add(basePlateMesh);
+
+      const mastSupport = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 0.35),
+        plateMat
+      );
+      mastSupport.position.set(-0.02, 0, 0.175);
+      joint1Group.add(mastSupport);
+
+      // 3. joint_2 (revolute around X at xyz="-0.02 0 0.35") -> forward_drive_arm
+      const joint2Group = new THREE.Group();
+      joint2Group.position.set(-0.02, 0, 0.35);
+      joint1Group.add(joint2Group);
+
+      const j2Hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.085, 0.18, 20),
+        jointMat
+      );
+      j2Hub.rotation.z = Math.PI / 2;
+      joint2Group.add(j2Hub);
+
+      const forwardArmMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.11, 0.8),
+        armMat
+      );
+      forwardArmMesh.position.set(0, 0, 0.4);
+      joint2Group.add(forwardArmMesh);
+
+      // 4. joint_3 (revolute around X at xyz="0 0 0.8") -> horizontal_arm
+      const joint3Group = new THREE.Group();
+      joint3Group.position.set(0, 0, 0.8);
+      joint2Group.add(joint3Group);
+
+      const j3Hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.075, 0.16, 20),
+        jointMat
+      );
+      j3Hub.rotation.z = Math.PI / 2;
+      joint3Group.add(j3Hub);
+
+      const horizontalArmMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.82, 0.09),
+        upperArmMat
+      );
+      horizontalArmMesh.position.set(0, 0.41, 0);
+      joint3Group.add(horizontalArmMesh);
+
+      // 5. claw_support (fixed at xyz="0 0.82 0")
+      const clawSupportGroup = new THREE.Group();
+      clawSupportGroup.position.set(0, 0.82, 0);
+      joint3Group.add(clawSupportGroup);
+
+      const wristBlock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.14, 0.12),
+        plateMat
+      );
+      wristBlock.position.set(-0.13, 0.07, -0.05);
+      clawSupportGroup.add(wristBlock);
+
+      // 6. joint_4 (gripper_right at xyz="-0.04 0.13 -0.1", axis Z)
+      const joint4Group = new THREE.Group();
+      joint4Group.position.set(-0.04, 0.13, -0.1);
+      clawSupportGroup.add(joint4Group);
+
+      const rightFinger = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.24, 0.06),
+        gripperMat
+      );
+      rightFinger.position.set(0, 0.12, 0);
+      joint4Group.add(rightFinger);
+
+      // 7. joint_5 (gripper_left at xyz="-0.22 0.13 -0.1", axis Z, mimic -joint_4)
+      const joint5Group = new THREE.Group();
+      joint5Group.position.set(-0.22, 0.13, -0.1);
+      clawSupportGroup.add(joint5Group);
+
+      const leftFinger = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.24, 0.06),
+        gripperMat
+      );
+      leftFinger.position.set(0, 0.12, 0);
+      joint5Group.add(leftFinger);
+
+      // Live target & current joint interpolation
+      const targetJoints = {
+        joint_1: 0,
+        joint_2: 0,
+        joint_3: 0,
+        joint_4: -1.05,
+        joint_5: 1.05,
+      };
+      const currentJoints = Object.assign({}, targetJoints);
+
+      window.resetCamera = function () {
+        camera.position.copy(DEFAULT_CAM_POS);
+        controls.target.copy(DEFAULT_TARGET);
+        controls.update();
+      };
+
+      window.updateRobotState = function (rawPayload) {
+        try {
+          const payload = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload;
+          const state = payload && payload.data ? payload.data : payload;
+          if (!state) return;
+
+          if (Array.isArray(state.joint_states)) {
+            state.joint_states.forEach(function (j) {
+              if (j && j.name in targetJoints && typeof j.position_rad === 'number') {
+                targetJoints[j.name] = j.position_rad;
+              }
+            });
+          }
+
+          const motionEl = document.getElementById('motion-state');
+          const gripperEl = document.getElementById('gripper-state');
+          const modeBadge = document.getElementById('mode-badge');
+
+          if (motionEl) motionEl.textContent = state.motion_state || 'UNKNOWN';
+          if (gripperEl) gripperEl.textContent = state.gripper_state || 'UNKNOWN';
+
+          if (modeBadge) {
+            if (state.emergency_stopped) {
+              modeBadge.className = 'badge badge-estop';
+              modeBadge.textContent = 'SIMULATION E-STOP ACTIVE (Software Latch)';
+            } else {
+              modeBadge.className = 'badge badge-sim';
+              modeBadge.textContent = 'SIMULATION MODE \u2022 5-DOF URDF Kinematic Model (Provisional Geometry)';
+            }
+          }
+        } catch (err) {
+          console.error('Failed to apply simulator state:', err);
+        }
+      };
+
+      // Optional standalone laptop browser WebSocket connection
+      let standaloneWs = null;
+      window.connectStandalone = function () {
+        const token = document.getElementById('token-input').value.trim();
+        if (!token) return;
+        if (standaloneWs) {
+          standaloneWs.close();
+        }
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = proto + '//' + window.location.host + '/ws/simulator';
+        standaloneWs = new WebSocket(wsUrl, ['bearer', token]);
+        standaloneWs.onmessage = function (ev) {
+          const msg = JSON.parse(ev.data);
+          if (msg && msg.type === 'state_snapshot') {
+            window.updateRobotState(msg.data);
+          }
+        };
+      };
+
+      function onResize() {
+        const w = container.clientWidth;
+        const h = Math.max(container.clientHeight, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      window.addEventListener('resize', onResize);
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const alpha = 0.18;
+        currentJoints.joint_1 = lerp(currentJoints.joint_1, targetJoints.joint_1, alpha);
+        currentJoints.joint_2 = lerp(currentJoints.joint_2, targetJoints.joint_2, alpha);
+        currentJoints.joint_3 = lerp(currentJoints.joint_3, targetJoints.joint_3, alpha);
+        currentJoints.joint_4 = lerp(currentJoints.joint_4, targetJoints.joint_4, alpha);
+        currentJoints.joint_5 = lerp(currentJoints.joint_5, targetJoints.joint_5, alpha);
+
+        joint1Group.rotation.z = currentJoints.joint_1;
+        joint2Group.rotation.x = currentJoints.joint_2;
+        joint3Group.rotation.x = currentJoints.joint_3;
+        joint4Group.rotation.z = currentJoints.joint_4;
+        joint5Group.rotation.z = currentJoints.joint_5;
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+    })();
+  </script>
+</body>
+</html>

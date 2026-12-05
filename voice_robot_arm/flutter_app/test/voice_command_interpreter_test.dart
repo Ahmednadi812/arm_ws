@@ -1,0 +1,97 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:voice_robot_arm/src/core/l10n/app_strings.dart';
+import 'package:voice_robot_arm/src/features/voice_control/domain/command_models.dart';
+import 'package:voice_robot_arm/src/features/voice_control/domain/voice_command_interpreter.dart';
+
+void main() {
+  late VoiceCommandInterpreter interpreter;
+
+  setUp(() {
+    interpreter = VoiceCommandInterpreter();
+  });
+
+  group('VoiceCommandInterpreter', () {
+    test('maps English phrases to allowlisted provisional commands', () {
+      final res1 = interpreter.interpret(
+        transcript: 'Move the arm to the left',
+        language: AppLanguage.en,
+      );
+      expect(res1.status, InterpretationStatus.valid);
+      expect(res1.command, 'MOVE_LEFT');
+
+      final res2 = interpreter.interpret(
+        transcript: 'Close the gripper',
+        language: AppLanguage.en,
+      );
+      expect(res2.status, InterpretationStatus.valid);
+      expect(res2.command, 'CLOSE_GRIPPER');
+    });
+
+    test('maps Egyptian and MSA Arabic phrases with normalization', () {
+      final openGripper = interpreter.interpret(
+        transcript: 'افتح الماسك',
+        language: AppLanguage.ar,
+      );
+      expect(openGripper.status, InterpretationStatus.valid);
+      expect(openGripper.command, 'OPEN_GRIPPER');
+
+      final egyptianLeft = interpreter.interpret(
+        transcript: 'لف شمال',
+        language: AppLanguage.ar,
+      );
+      expect(egyptianLeft.status, InterpretationStatus.valid);
+      expect(egyptianLeft.command, 'MOVE_LEFT');
+
+      final forward = interpreter.interpret(
+        transcript: 'حَرِّك للأمام',
+        language: AppLanguage.ar,
+      );
+      expect(forward.status, InterpretationStatus.valid);
+      expect(forward.command, 'MOVE_FORWARD');
+    });
+
+    test('rejects ambiguous, negated, numeric, and incomplete phrases', () {
+      final conflictingEn = interpreter.interpret(
+        transcript: 'Move left and right',
+        language: AppLanguage.en,
+      );
+      expect(conflictingEn.status, InterpretationStatus.ambiguous);
+      expect(conflictingEn.command, isNull);
+
+      final conflictingAr = interpreter.interpret(
+        transcript: 'افتح واقفل الماسك',
+        language: AppLanguage.ar,
+      );
+      expect(conflictingAr.status, InterpretationStatus.ambiguous);
+      expect(conflictingAr.command, isNull);
+
+      final negated = interpreter.interpret(
+        transcript: 'Do not open gripper',
+        language: AppLanguage.en,
+      );
+      expect(negated.status, InterpretationStatus.ambiguous);
+      expect(negated.command, isNull);
+
+      final jointAngle = interpreter.interpret(
+        transcript: 'Rotate joint 2 to 45 degrees',
+        language: AppLanguage.en,
+      );
+      expect(jointAngle.status, InterpretationStatus.unsupported);
+      expect(jointAngle.command, isNull);
+
+      final arabicAngle = interpreter.interpret(
+        transcript: 'حرك المفصل 90 درجة',
+        language: AppLanguage.ar,
+      );
+      expect(arabicAngle.status, InterpretationStatus.unsupported);
+      expect(arabicAngle.command, isNull);
+
+      final incomplete = interpreter.interpret(
+        transcript: 'افتح',
+        language: AppLanguage.ar,
+      );
+      expect(incomplete.status, InterpretationStatus.unrecognized);
+      expect(incomplete.command, isNull);
+    });
+  });
+}
