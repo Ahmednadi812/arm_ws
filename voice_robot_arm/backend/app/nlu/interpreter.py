@@ -1,0 +1,489 @@
+"""Deterministic allowlisted command interpreter for English and Arabic (including ar-EG).
+
+This module NEVER invents commands, joint angles, speeds, or hardware instructions.
+Any ambiguous, negated, parameterized/numeric, or unrecognized phrase is rejected
+with a clear explanation so the user can retry or edit the transcript.
+"""
+
+from dataclasses import dataclass
+import re
+
+from app.models.commands import (
+    InterpretationStatus,
+    ProvisionalCommandName,
+    SupportedLanguage,
+)
+
+
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_PUNCTUATION_RE = re.compile(r"[^\w\s\u0600-\u06FF]")
+_WHITESPACE_RE = re.compile(r"\s+")
+_DIGITS_RE = re.compile(r"[\d\u0660-\u0669]")
+
+_UNSUPPORTED_TERMS_EN: tuple[str, ...] = (
+    "degree",
+    "degrees",
+    "angle",
+    "angles",
+    "joint",
+    "joints",
+    "motor",
+    "motors",
+    "pwm",
+    "speed",
+    "velocity",
+    "cm",
+    "mm",
+    "meter",
+    "meters",
+    "percent",
+    "rotate",
+    "spin",
+    "pick up",
+    "pickup",
+    "place",
+    "drop",
+    "wave",
+    "calibrate",
+    "gcode",
+    "ros",
+    "arduino",
+)
+
+_UNSUPPORTED_TERMS_AR: tuple[str, ...] = (
+    "درجه",
+    "درجات",
+    "زاويه",
+    "زوايا",
+    "مفصل",
+    "مفاصل",
+    "موتور",
+    "مواتير",
+    "محرك",
+    "سرعه",
+    "سنتي",
+    "سم",
+    "ملي",
+    "متر",
+    "بالميه",
+    "دور",
+    "التقط",
+    "شيل",
+    "حط",
+    "نزل الكوبايه",
+    "معايره",
+)
+
+_NEGATION_TERMS_EN: tuple[str, ...] = (
+    "dont",
+    "don't",
+    "do not",
+    "not",
+    "never",
+    "cancel",
+    "undo",
+)
+
+_NEGATION_TERMS_AR: tuple[str, ...] = (
+    "لا",
+    "مش",
+    "متحركش",
+    "ماتحركش",
+    "متفتحش",
+    "ماتفتحش",
+    "متقفلش",
+    "ماتقفلش",
+    "بلاش",
+)
+
+_CONFLICTING_TOKEN_PAIRS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("open", "release", "افتح", "وافتح", "فك", "وفك"), ("close", "grab", "grip", "اقفل", "واقفل", "اغلق", "واغلق", "امسك", "وامسك")),
+    (("left", "يسار", "لليسار", "شمال", "وشمال"), ("right", "يمين", "لليمين", "ويمين")),
+    (("up", "فوق", "لفوق", "اعلي", "للاعلي"), ("down", "تحت", "لتحت", "اسفل", "للاسفل")),
+    (("forward", "امام", "للامام", "قدام", "لقدام"), ("back", "backward", "خلف", "للخلف", "ورا", "لورا")),
+)
+
+
+_INCOMPLETE_TOKENS: frozenset[str] = frozenset(
+    {
+        "move",
+        "go",
+        "arm",
+        "robot",
+        "open",
+        "close",
+        "gripper",
+        "حرك",
+        "الذراع",
+        "الروبوت",
+        "افتح",
+        "اقفل",
+        "اغلق",
+        "الماسك",
+        "الجريبر",
+        "القبضه",
+    }
+)
+
+
+_COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
+    ProvisionalCommandName.MOVE_LEFT: (
+        "move_left",
+        "move left",
+        "move arm left",
+        "move the arm left",
+        "move the arm to the left",
+        "move to the left",
+        "go left",
+        "shift left",
+        "turn left",
+        "left",
+        "حرك الذراع لليسار",
+        "حرك الذراع يسار",
+        "حرك لليسار",
+        "حرك يسار",
+        "اتجه لليسار",
+        "لليسار",
+        "يسار",
+        "حرك شمال",
+        "لف شمال",
+        "روح شمال",
+        "حود شمال",
+        "وديه شمال",
+        "شمال",
+    ),
+    ProvisionalCommandName.MOVE_RIGHT: (
+        "move_right",
+        "move right",
+        "move arm right",
+        "move the arm right",
+        "move the arm to the right",
+        "move to the right",
+        "go right",
+        "shift right",
+        "turn right",
+        "right",
+        "حرك الذراع لليمين",
+        "حرك الذراع يمين",
+        "حرك لليمين",
+        "حرك يمين",
+        "اتجه لليمين",
+        "لليمين",
+        "يمين",
+        "لف يمين",
+        "روح يمين",
+        "حود يمين",
+        "وديه يمين",
+    ),
+    ProvisionalCommandName.MOVE_UP: (
+        "move_up",
+        "move up",
+        "move arm up",
+        "move the arm up",
+        "go up",
+        "raise arm",
+        "raise the arm",
+        "lift up",
+        "up",
+        "حرك للاعلي",
+        "حرك اعلي",
+        "ارفع الذراع",
+        "ارفع لفوق",
+        "اطلع لفوق",
+        "طلع لفوق",
+        "للاعلى",
+        "للاعلي",
+        "لفوق",
+        "فوق",
+    ),
+    ProvisionalCommandName.MOVE_DOWN: (
+        "move_down",
+        "move down",
+        "move arm down",
+        "move the arm down",
+        "go down",
+        "lower arm",
+        "lower the arm",
+        "down",
+        "حرك للاسفل",
+        "حرك اسفل",
+        "نزل الذراع",
+        "نزل لتحت",
+        "انزل لتحت",
+        "للاسفل",
+        "لتحت",
+        "تحت",
+    ),
+    ProvisionalCommandName.MOVE_FORWARD: (
+        "move_forward",
+        "move forward",
+        "move arm forward",
+        "move the arm forward",
+        "go forward",
+        "push forward",
+        "forward",
+        "حرك للامام",
+        "حرك امام",
+        "اطلع لقدام",
+        "روح قدام",
+        "حرك قدام",
+        "للامام",
+        "لقدام",
+        "قدام",
+    ),
+    ProvisionalCommandName.MOVE_BACKWARD: (
+        "move_backward",
+        "move backward",
+        "move arm backward",
+        "move the arm backward",
+        "move back",
+        "go back",
+        "go backward",
+        "backward",
+        "back",
+        "حرك للخلف",
+        "رجع الذراع للخلف",
+        "رجع للخلف",
+        "ارجع للخلف",
+        "ارجع لورا",
+        "رجع لورا",
+        "للخلف",
+        "لورا",
+        "ورا",
+    ),
+    ProvisionalCommandName.OPEN_GRIPPER: (
+        "open_gripper",
+        "open gripper",
+        "open the gripper",
+        "open hand",
+        "open the hand",
+        "release gripper",
+        "release",
+        "افتح الماسك",
+        "افتح الجريبر",
+        "افتح القبضه",
+        "افتح الكماشه",
+        "افتح الايد",
+        "افتح ايد الروبوت",
+        "فك الماسك",
+        "سيب",
+    ),
+    ProvisionalCommandName.CLOSE_GRIPPER: (
+        "close_gripper",
+        "close gripper",
+        "close the gripper",
+        "close hand",
+        "close the hand",
+        "grab",
+        "grip",
+        "اقفل الماسك",
+        "اغلق الماسك",
+        "اقفل الجريبر",
+        "اغلق الجريبر",
+        "اقفل القبضه",
+        "اغلق القبضه",
+        "اقفل الكماشه",
+        "اقفل الايد",
+        "امسك",
+        "اقبض",
+    ),
+    ProvisionalCommandName.HOME: (
+        "home",
+        "go home",
+        "return home",
+        "return to home",
+        "reset position",
+        "home position",
+        "نقطه البدايه",
+        "ارجع للبدايه",
+        "رجع للبدايه",
+        "وضع البدايه",
+        "الوضع الاصلي",
+        "ارجع للوضع الاصلي",
+        "البيت",
+        "هوم",
+    ),
+    ProvisionalCommandName.STOP: (
+        "stop",
+        "emergency stop",
+        "halt",
+        "abort",
+        "freeze",
+        "توقف",
+        "ايقاف طارئ",
+        "ايقاف",
+        "وقف الذراع",
+        "وقف",
+        "اقف",
+        "قف",
+        "استوب",
+    ),
+}
+
+
+def normalize_phrase(text: str) -> str:
+    """Normalize English and Arabic text deterministically."""
+    cleaned = _ARABIC_DIACRITICS_RE.sub("", text.strip().lower())
+    cleaned = (
+        cleaned.replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ة", "ه")
+        .replace("ى", "ي")
+    )
+    cleaned = cleaned.replace("_", " ")
+    cleaned = _PUNCTUATION_RE.sub(" ", cleaned)
+    return _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+
+_NORMALIZED_PHRASE_INDEX: dict[ProvisionalCommandName, tuple[str, ...]] = {
+    cmd: tuple(
+        sorted(
+            {normalize_phrase(phrase) for phrase in phrases},
+            key=len,
+            reverse=True,
+        )
+    )
+    for cmd, phrases in _COMMAND_PHRASES.items()
+}
+
+
+@dataclass(frozen=True)
+class InterpretationOutcome:
+    """Deterministic result from interpreting a natural-language phrase."""
+
+    status: InterpretationStatus
+    normalized_transcript: str
+    command: ProvisionalCommandName | None
+    explanation: str
+    candidates: tuple[ProvisionalCommandName, ...] = ()
+
+
+def _contains_token_or_phrase(normalized_text: str, candidates: tuple[str, ...]) -> bool:
+    padded = f" {normalized_text} "
+    return any(f" {term} " in padded for term in candidates)
+
+
+class BilingualCommandInterpreter:
+    """Maps English and Arabic speech transcripts strictly to allowlisted commands."""
+
+    def interpret(
+        self, transcript: str, language: SupportedLanguage
+    ) -> InterpretationOutcome:
+        normalized = normalize_phrase(transcript)
+        if not normalized:
+            return InterpretationOutcome(
+                status=InterpretationStatus.UNRECOGNIZED,
+                normalized_transcript="",
+                command=None,
+                explanation=(
+                    "No spoken or typed command text was detected."
+                    if language == SupportedLanguage.EN
+                    else "لم يتم اكتشاف أي نص أو أمر منطوق."
+                ),
+            )
+
+        if _contains_token_or_phrase(
+            normalized, _NEGATION_TERMS_EN + _NEGATION_TERMS_AR
+        ):
+            return InterpretationOutcome(
+                status=InterpretationStatus.AMBIGUOUS,
+                normalized_transcript=normalized,
+                command=None,
+                explanation=(
+                    "Negated or cancellation wording detected; no motion command was matched for safety."
+                    if language == SupportedLanguage.EN
+                    else "تم اكتشاف صيغة نفي أو تراجع؛ لم يتم تنفيذ أي أمر حرصاً على الأمان."
+                ),
+            )
+
+        if _DIGITS_RE.search(transcript) or _contains_token_or_phrase(
+            normalized, _UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR
+        ):
+            return InterpretationOutcome(
+                status=InterpretationStatus.UNSUPPORTED,
+                normalized_transcript=normalized,
+                command=None,
+                explanation=(
+                    "Numeric angles, distances, joint indices, or unsupported actions are not allowed by the provisional command list."
+                    if language == SupportedLanguage.EN
+                    else "الزوايا أو المسافات الرقمية أو أسماء المفاصل أو الأوامر غير المدرجة غير مدعومة في القائمة المؤقتة."
+                ),
+            )
+
+        for group_a, group_b in _CONFLICTING_TOKEN_PAIRS:
+            if _contains_token_or_phrase(normalized, group_a) and _contains_token_or_phrase(
+                normalized, group_b
+            ):
+                return InterpretationOutcome(
+                    status=InterpretationStatus.AMBIGUOUS,
+                    normalized_transcript=normalized,
+                    command=None,
+                    explanation=(
+                        "Conflicting directions or actions detected in one phrase. Please issue a single clear command."
+                        if language == SupportedLanguage.EN
+                        else "تم اكتشاف اتجاهين أو فعلين متعارضين في نفس العبارة. يرجى قول أمر واحد واضح."
+                    ),
+                )
+
+        matched_commands: list[ProvisionalCommandName] = []
+        padded = f" {normalized} "
+
+        # Exact normalized match first
+        for cmd, phrases in _NORMALIZED_PHRASE_INDEX.items():
+            if normalized in phrases:
+                matched_commands.append(cmd)
+
+        if not matched_commands:
+            for cmd, phrases in _NORMALIZED_PHRASE_INDEX.items():
+                if any(f" {phrase} " in padded for phrase in phrases):
+                    matched_commands.append(cmd)
+
+        if len(matched_commands) > 1:
+            return InterpretationOutcome(
+                status=InterpretationStatus.AMBIGUOUS,
+                normalized_transcript=normalized,
+                command=None,
+                explanation=(
+                    f"Ambiguous phrase matched multiple commands ({', '.join(c.value for c in matched_commands)}). Please say one command at a time."
+                    if language == SupportedLanguage.EN
+                    else f"العبارة غير واضحة وتطابق أكثر من أمر ({', '.join(c.value for c in matched_commands)}). يرجى قول أمر واحد فقط."
+                ),
+                candidates=tuple(matched_commands),
+            )
+
+        if len(matched_commands) == 1:
+            matched = matched_commands[0]
+            return InterpretationOutcome(
+                status=InterpretationStatus.VALID,
+                normalized_transcript=normalized,
+                command=matched,
+                explanation=(
+                    f"Matched '{transcript.strip()}' to provisional command {matched.value}."
+                    if language == SupportedLanguage.EN
+                    else f"تم تفسير '{transcript.strip()}' إلى الأمر المؤقت {matched.value}."
+                ),
+            )
+
+        if normalized in _INCOMPLETE_TOKENS:
+            return InterpretationOutcome(
+                status=InterpretationStatus.UNRECOGNIZED,
+                normalized_transcript=normalized,
+                command=None,
+                explanation=(
+                    "Incomplete command: please specify direction or target (e.g. 'move left' or 'open gripper')."
+                    if language == SupportedLanguage.EN
+                    else "الأمر غير مكتمل: يرجى تحديد الاتجاه أو العنصر (مثل: حرك لليسار أو افتح الماسك)."
+                ),
+            )
+
+        return InterpretationOutcome(
+            status=InterpretationStatus.UNRECOGNIZED,
+            normalized_transcript=normalized,
+            command=None,
+            explanation=(
+                "Could not map phrase to any supported provisional command. Try again or edit the text manually."
+                if language == SupportedLanguage.EN
+                else "تعذر ربط العبارة بأي أمر مدعوم. حاول مرة أخرى أو عدّل النص يدوياً."
+            ),
+        )
