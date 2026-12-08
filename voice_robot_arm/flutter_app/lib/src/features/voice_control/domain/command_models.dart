@@ -3,6 +3,7 @@ import 'dart:math' as math;
 enum ExecutionMode {
   simulation('SIMULATION'),
   hardwareUnconfigured('HARDWARE_UNCONFIGURED'),
+  hardware('HARDWARE'),
   unknown('UNKNOWN');
 
   final String wireValue;

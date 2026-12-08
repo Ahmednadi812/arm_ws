@@ -27,12 +27,20 @@ logger = logging.getLogger("voice_robot_arm")
 class CommandTimeoutError(Exception):
     """Raised when robot execution exceeds the configured timeout."""
 
-    def __init__(self, command_id: str, timeout_seconds: float) -> None:
+    def __init__(
+        self,
+        command_id: str,
+        timeout_seconds: float,
+        stop_confirmed: bool = False,
+        stop_message: str = "",
+    ) -> None:
         super().__init__(
             f"Command '{command_id}' timed out after {timeout_seconds:.2f}s."
         )
         self.command_id = command_id
         self.timeout_seconds = timeout_seconds
+        self.stop_confirmed = stop_confirmed
+        self.stop_message = stop_message
 
 
 class IdempotencyConflictError(Exception):
@@ -71,6 +79,11 @@ class CommandCoordinatorService:
         self._by_id: dict[str, CommandRecord] = {}
         self._idempotency_cache: dict[str, _CachedIdempotencyEntry] = {}
         self._cache_lock = asyncio.Lock()
+
+    @property
+    def command_timeout_seconds(self) -> float:
+        """Timeout applied to one adapter call, exposed for operators and tests."""
+        return self._command_timeout_seconds
 
     async def get_commands_overview(self) -> CommandHistoryResponse:
         """Return provisional command catalog and recent execution history."""
@@ -143,6 +156,33 @@ class CommandCoordinatorService:
                 timeout=self._command_timeout_seconds,
             )
         except asyncio.TimeoutError as exc:
+            # A timeout means the backend stopped waiting, not that the robot
+            # stopped moving. Ask for a stop and record whether it was accepted
+            # before reporting the timeout.
+            stop_confirmed = False
+            stop_message = "Stop request was not attempted."
+            try:
+                stop_response = await self._adapter.stop(
+                    reason=f"Command {command_id} timed out after "
+                    f"{self._command_timeout_seconds:.2f}s",
+                    request_id=f"{resolved_request_id}-timeout",
+                )
+                stop_confirmed = True
+                stop_message = stop_response.message
+            except RobotAdapterError as stop_exc:
+                stop_message = (
+                    f"Stop request failed: {stop_exc.message} "
+                    f"({stop_exc.error_code})"
+                )
+                logger.error(
+                    "Stop after timeout failed [%s]: code=%s",
+                    command_id,
+                    stop_exc.error_code,
+                )
+            except Exception as stop_exc:  # noqa: BLE001 - never mask the timeout
+                stop_message = f"Stop request failed: {type(stop_exc).__name__}"
+                logger.exception("Stop after timeout raised [%s]", command_id)
+
             timed_out_record = CommandRecord(
                 command_id=command_id,
                 request_id=resolved_request_id,
@@ -155,7 +195,8 @@ class CommandCoordinatorService:
                 is_simulated=self._adapter.is_simulated,
                 hardware_connected=False,
                 message=(
-                    f"Command timed out after {self._command_timeout_seconds:.2f}s."
+                    f"Command timed out after {self._command_timeout_seconds:.2f}s. "
+                    f"{stop_message}"
                 ),
                 error_code="COMMAND_TIMEOUT",
                 completed_at=utc_now(),
@@ -165,8 +206,15 @@ class CommandCoordinatorService:
                 idempotency_key=resolved_request_id if request.request_id else None,
                 command_key=normalized_key,
             )
-            logger.error("Command timed out [%s]", command_id)
-            raise CommandTimeoutError(command_id, self._command_timeout_seconds) from exc
+            logger.error(
+                "Command timed out [%s] stop_confirmed=%s", command_id, stop_confirmed
+            )
+            raise CommandTimeoutError(
+                command_id,
+                self._command_timeout_seconds,
+                stop_confirmed=stop_confirmed,
+                stop_message=stop_message,
+            ) from exc
         except RobotAdapterError as exc:
             failed_record = CommandRecord(
                 command_id=command_id,
