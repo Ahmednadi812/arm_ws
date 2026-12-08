@@ -38,12 +38,14 @@ class Settings(BaseSettings):
     enable_hardware_mode: bool = Field(default=False)
 
     command_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
+    hardware_command_timeout_seconds: float = Field(default=20.0, gt=0.0, le=600.0)
     idempotency_ttl_seconds: float = Field(default=300.0, ge=0.0, le=86400.0)
     max_history_items: int = Field(default=100, ge=1, le=1000)
 
     simulator_default_delay_seconds: float = Field(default=0.05, ge=0.0, le=30.0)
 
     external_robot_base_url: str = Field(default="")
+    external_robot_token: SecretStr = Field(default=SecretStr(""))
     external_robot_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
 
     cors_allowed_origins: list[str] = Field(

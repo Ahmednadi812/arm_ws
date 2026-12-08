@@ -484,6 +484,20 @@ class LightweightRobotSimulator:
         async with self._lock:
             return self._results.get(command_id)
 
+    async def clear_estop(self) -> RobotStatusResponse:
+        """Release a latched software E-Stop without resetting joints or history."""
+        self._stop_event.clear()
+        async with self._lock:
+            self._state.emergency_stopped = False
+            if self._state.motion_state == RobotMotionState.STOPPED:
+                self._state.motion_state = (
+                    RobotMotionState.IDLE
+                    if self._state.faults.connected
+                    else RobotMotionState.DISCONNECTED
+                )
+        await self._publish_status()
+        return await self.get_status()
+
     async def update_faults(self, update: SimulatorFaultUpdateRequest) -> RobotStatusResponse:
         async with self._lock:
             if update.connected is not None:

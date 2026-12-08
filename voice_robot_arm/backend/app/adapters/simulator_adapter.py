@@ -56,3 +56,6 @@ class SimulatorRobotAdapter(RobotAdapter):
 
     async def get_command_result(self, command_id: str) -> CommandRecord | None:
         return await self._simulator.get_command_result(command_id)
+
+    async def clear_estop(self) -> RobotStatusResponse:
+        return await self._simulator.clear_estop()
