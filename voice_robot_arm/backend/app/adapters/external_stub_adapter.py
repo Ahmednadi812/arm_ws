@@ -20,8 +20,21 @@ from app.models.commands import (
 class ExternalRobotStubAdapter(RobotAdapter):
     """Unconfigured placeholder implementing the RobotAdapter contract."""
 
-    def __init__(self, base_url: str = "") -> None:
+    def __init__(self, base_url: str = "", missing: list[str] | None = None) -> None:
         self._base_url = base_url.strip()
+        self._missing = list(missing or [])
+
+    def _configuration_message(self) -> str:
+        base = (
+            "External robot adapter is not configured. Waiting for robot team API "
+            "specifications documented in docs/INTEGRATION_REQUIREMENTS.md."
+        )
+        if self._missing:
+            return (
+                f"Hardware mode is not fully configured; missing: "
+                f"{', '.join(self._missing)}. {base}"
+            )
+        return base
 
     @property
     def adapter_name(self) -> str:
@@ -56,6 +69,11 @@ class ExternalRobotStubAdapter(RobotAdapter):
             physical_estop_verified=False,
             warnings=[
                 "Real robot integration is not yet configured.",
+                *(
+                    [f"Missing configuration: {', '.join(self._missing)}."]
+                    if self._missing
+                    else []
+                ),
                 "Pending API specification from the hardware/ROS 2 team (see docs/INTEGRATION_REQUIREMENTS.md).",
             ],
         )
@@ -63,12 +81,14 @@ class ExternalRobotStubAdapter(RobotAdapter):
     async def send_command(
         self, command_id: str, command: ValidatedCommand
     ) -> CommandRecord:
-        raise AdapterNotConfiguredError()
+        raise AdapterNotConfiguredError(self._configuration_message())
 
     async def stop(self, reason: str, request_id: str) -> StopResponse:
         raise AdapterNotConfiguredError(
-            "External robot E-Stop endpoint is not configured; physical hardware stop "
-            "cannot be triggered or verified until hardware team integration is complete."
+            self._configuration_message()
+            + " External robot E-Stop endpoint is not configured; physical hardware "
+            "stop cannot be triggered or verified until hardware team integration "
+            "is complete."
         )
 
     async def get_command_result(self, command_id: str) -> CommandRecord | None:

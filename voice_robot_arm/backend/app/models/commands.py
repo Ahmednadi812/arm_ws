@@ -43,6 +43,7 @@ class ExecutionMode(str, Enum):
 
     SIMULATION = "SIMULATION"
     HARDWARE_UNCONFIGURED = "HARDWARE_UNCONFIGURED"
+    HARDWARE = "HARDWARE"
 
 
 class CommandStatus(str, Enum):

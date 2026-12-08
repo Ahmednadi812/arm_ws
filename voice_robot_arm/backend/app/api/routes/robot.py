@@ -41,6 +41,18 @@ async def get_robot_status(
     return await adapter.get_status()
 
 
+@router.post("/robot/estop/reset", response_model=RobotStatusResponse)
+async def clear_emergency_stop(
+    adapter: RobotAdapter = Depends(get_robot_adapter),
+) -> RobotStatusResponse:
+    """Clear a latched emergency stop in either mode and return fresh status.
+
+    `/simulator/reset` stays as the simulator-only full reset; this route is the
+    one the app uses, because it also exists when a real robot is attached.
+    """
+    return await adapter.clear_estop()
+
+
 @router.get("/commands", response_model=CommandHistoryResponse)
 async def list_commands(
     service: CommandCoordinatorService = Depends(get_command_service),

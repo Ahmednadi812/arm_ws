@@ -71,6 +71,23 @@ class AdapterNotConfiguredError(RobotAdapterError):
         )
 
 
+class EstopResetUnsupportedError(RobotAdapterError):
+    """Raised when an adapter cannot clear a latched emergency stop."""
+
+    def __init__(
+        self,
+        message: str = (
+            "This adapter cannot clear a latched emergency stop. Clear it on the "
+            "robot side, then refresh status."
+        ),
+    ):
+        super().__init__(
+            error_code="ESTOP_RESET_UNSUPPORTED",
+            message=message,
+            status_code=501,
+        )
+
+
 @dataclass(frozen=True)
 class AdapterHealth:
     """Health summary reported by an adapter implementation."""
@@ -116,6 +133,15 @@ class RobotAdapter(ABC):
     @abstractmethod
     async def stop(self, reason: str, request_id: str) -> StopResponse:
         """Trigger high-priority stop immediately."""
+
+    async def clear_estop(self) -> RobotStatusResponse:
+        """Clear a latched emergency stop and return fresh status.
+
+        Concrete on purpose: an adapter that cannot clear a stop (the unconfigured
+        stub) keeps working and answers 501, while the simulator and the ROS 2
+        bridge override it with a real implementation.
+        """
+        raise EstopResetUnsupportedError()
 
     @abstractmethod
     async def get_command_result(self, command_id: str) -> CommandRecord | None:
