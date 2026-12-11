@@ -55,6 +55,26 @@ PROVISIONAL_COMMAND_CATALOG: tuple[CommandDescriptor, ...] = (
         description_ar="عودة تجريبية محاكاة إلى نقطة البداية.",
     ),
     CommandDescriptor(
+        command=ProvisionalCommandName.WAKE_UP,
+        description_en="Move arm to ready home pose with gripper open (Task 0).",
+        description_ar="الاستعداد والعودة لوضع البداية مع فتح الماسك (مهمة 0).",
+    ),
+    CommandDescriptor(
+        command=ProvisionalCommandName.PICK_OBJECT,
+        description_en="Move arm to pick/grab pose and close gripper (Task 1).",
+        description_ar="تحريك الذراع لموضع الالتقاط وإغلاق الماسك على القلم أو الجسم (مهمة 1).",
+    ),
+    CommandDescriptor(
+        command=ProvisionalCommandName.PLACE_OBJECT,
+        description_en="Move arm to place/release pose and open gripper (Task 3).",
+        description_ar="تحريك الذراع لموضع الوضع وفتح الماسك لترك القلم أو الجسم (مهمة 3).",
+    ),
+    CommandDescriptor(
+        command=ProvisionalCommandName.SLEEP,
+        description_en="Park arm in compact sleep/rest pose with gripper closed (Task 2).",
+        description_ar="وضع الذراع في وضعية النوم والراحة مع إغلاق الماسك (مهمة 2).",
+    ),
+    CommandDescriptor(
         command=ProvisionalCommandName.STOP,
         description_en="Provisional high-priority stop command.",
         description_ar="أمر إيقاف عالي الأولوية.",

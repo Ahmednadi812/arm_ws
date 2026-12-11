@@ -37,6 +37,30 @@ def test_interpret_english_and_egyptian_arabic_without_executing(
     assert egy_resp.status_code == 200
     assert egy_resp.json()["command"] == "MOVE_LEFT"
 
+    # Task-level commands (Arabic + English + task number)
+    task_cases = [
+        ("امسك القلم", "ar", "PICK_OBJECT"),
+        ("التقط القلم", "ar", "PICK_OBJECT"),
+        ("تاسك 1", "ar", "PICK_OBJECT"),
+        ("سيب القلم", "ar", "PLACE_OBJECT"),
+        ("حط القلم", "ar", "PLACE_OBJECT"),
+        ("اصحى", "ar", "WAKE_UP"),
+        ("weekup", "en", "WAKE_UP"),
+        ("task 0", "en", "WAKE_UP"),
+        ("نيم الذراع", "ar", "SLEEP"),
+        ("تاسك 2", "ar", "SLEEP"),
+        ("امسك", "ar", "CLOSE_GRIPPER"),
+    ]
+    for phrase, lang, expected_cmd in task_cases:
+        task_resp = client.post(
+            "/command/interpret",
+            headers=auth_headers,
+            json={"transcript": phrase, "language": lang},
+        )
+        assert task_resp.status_code == 200
+        assert task_resp.json()["interpretation_status"] == "VALID"
+        assert task_resp.json()["command"] == expected_cmd
+
     # Confirm interpret never mutates simulator state or command history
     status_resp = client.get("/robot/status", headers=auth_headers)
     assert status_resp.json()["simulated_pose"]["x"] == 0.0

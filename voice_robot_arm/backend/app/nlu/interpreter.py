@@ -39,10 +39,6 @@ _UNSUPPORTED_TERMS_EN: tuple[str, ...] = (
     "percent",
     "rotate",
     "spin",
-    "pick up",
-    "pickup",
-    "place",
-    "drop",
     "wave",
     "calibrate",
     "gcode",
@@ -67,10 +63,6 @@ _UNSUPPORTED_TERMS_AR: tuple[str, ...] = (
     "متر",
     "بالميه",
     "دور",
-    "التقط",
-    "شيل",
-    "حط",
-    "نزل الكوبايه",
     "معايره",
 )
 
@@ -303,6 +295,105 @@ _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
         "البيت",
         "هوم",
     ),
+    ProvisionalCommandName.WAKE_UP: (
+        "wake_up",
+        "wake up",
+        "wakeup",
+        "weekup",
+        "wake",
+        "get ready",
+        "ready position",
+        "stand by",
+        "task zero",
+        "اصحي",
+        "استيقظ",
+        "صحصح",
+        "استعد",
+        "وضع الاستعداد",
+        "خليك جاهز",
+        "تاسك صفر",
+        "مهمه صفر",
+    ),
+    ProvisionalCommandName.PICK_OBJECT: (
+        "pick_object",
+        "pick pen",
+        "pick the pen",
+        "pick up",
+        "pick up pen",
+        "pick up the pen",
+        "pickup",
+        "pickup pen",
+        "grab pen",
+        "grab the pen",
+        "grab object",
+        "pick object",
+        "hold pen",
+        "hold the pen",
+        "take pen",
+        "take the pen",
+        "task one",
+        "امسك القلم",
+        "التقط القلم",
+        "التقط",
+        "شيل القلم",
+        "شيل",
+        "هات القلم",
+        "ناولني القلم",
+        "خد القلم",
+        "امسك الشيء",
+        "امسك الجسم",
+        "التقط الجسم",
+        "وضع الالتقاط",
+        "تاسك واحد",
+        "مهمه واحد",
+    ),
+    ProvisionalCommandName.PLACE_OBJECT: (
+        "place_object",
+        "place",
+        "place pen",
+        "place the pen",
+        "put down",
+        "put down pen",
+        "put down the pen",
+        "drop pen",
+        "drop the pen",
+        "release pen",
+        "release the pen",
+        "leave the pen",
+        "task three",
+        "حط القلم",
+        "ضع القلم",
+        "سيب القلم",
+        "اترك القلم",
+        "نزل القلم",
+        "فك القلم",
+        "وضع الافلات",
+        "حط الشيء",
+        "تاسك تلاته",
+        "تاسك ثلاثه",
+        "مهمه تلاته",
+        "مهمه ثلاثه",
+    ),
+    ProvisionalCommandName.SLEEP: (
+        "sleep",
+        "go to sleep",
+        "sleep mode",
+        "sleep position",
+        "rest mode",
+        "park arm",
+        "stand down",
+        "task two",
+        "نام",
+        "نيم الذراع",
+        "وضع النوم",
+        "روح نام",
+        "استريح",
+        "وضع الراحه",
+        "تاسك اتنين",
+        "تاسك اثنين",
+        "مهمه اتنين",
+        "مهمه اثنين",
+    ),
     ProvisionalCommandName.STOP: (
         "stop",
         "emergency stop",
@@ -321,9 +412,29 @@ _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
 }
 
 
+_ARABIC_DIGITS_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+_EXACT_TASK_DIGIT_MAP: dict[str, ProvisionalCommandName] = {
+    "task 0": ProvisionalCommandName.WAKE_UP,
+    "task 1": ProvisionalCommandName.PICK_OBJECT,
+    "task 2": ProvisionalCommandName.SLEEP,
+    "task 3": ProvisionalCommandName.PLACE_OBJECT,
+    "تاسك 0": ProvisionalCommandName.WAKE_UP,
+    "تاسك 1": ProvisionalCommandName.PICK_OBJECT,
+    "تاسك 2": ProvisionalCommandName.SLEEP,
+    "تاسك 3": ProvisionalCommandName.PLACE_OBJECT,
+    "مهمه 0": ProvisionalCommandName.WAKE_UP,
+    "مهمه 1": ProvisionalCommandName.PICK_OBJECT,
+    "مهمه 2": ProvisionalCommandName.SLEEP,
+    "مهمه 3": ProvisionalCommandName.PLACE_OBJECT,
+}
+
+
 def normalize_phrase(text: str) -> str:
     """Normalize English and Arabic text deterministically."""
-    cleaned = _ARABIC_DIACRITICS_RE.sub("", text.strip().lower())
+    cleaned = _ARABIC_DIACRITICS_RE.sub("", text.strip().lower()).translate(
+        _ARABIC_DIGITS_TRANS
+    )
     cleaned = (
         cleaned.replace("أ", "ا")
         .replace("إ", "ا")
@@ -397,6 +508,19 @@ class BilingualCommandInterpreter:
                 ),
             )
 
+        if normalized in _EXACT_TASK_DIGIT_MAP:
+            matched = _EXACT_TASK_DIGIT_MAP[normalized]
+            return InterpretationOutcome(
+                status=InterpretationStatus.VALID,
+                normalized_transcript=normalized,
+                command=matched,
+                explanation=(
+                    f"Matched '{transcript.strip()}' to provisional command {matched.value}."
+                    if language == SupportedLanguage.EN
+                    else f"تم تفسير '{transcript.strip()}' إلى الأمر المؤقت {matched.value}."
+                ),
+            )
+
         if _DIGITS_RE.search(transcript) or _contains_token_or_phrase(
             normalized, _UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR
         ):
@@ -426,18 +550,36 @@ class BilingualCommandInterpreter:
                     ),
                 )
 
-        matched_commands: list[ProvisionalCommandName] = []
+        matched_phrases: dict[ProvisionalCommandName, str] = {}
         padded = f" {normalized} "
 
         # Exact normalized match first
         for cmd, phrases in _NORMALIZED_PHRASE_INDEX.items():
             if normalized in phrases:
-                matched_commands.append(cmd)
+                matched_phrases[cmd] = normalized
 
-        if not matched_commands:
+        if not matched_phrases:
             for cmd, phrases in _NORMALIZED_PHRASE_INDEX.items():
-                if any(f" {phrase} " in padded for phrase in phrases):
-                    matched_commands.append(cmd)
+                for phrase in phrases:
+                    if f" {phrase} " in padded:
+                        matched_phrases[cmd] = phrase
+                        break
+
+        if len(matched_phrases) > 1:
+            dominant = {
+                cmd: p
+                for cmd, p in matched_phrases.items()
+                if not any(
+                    other_cmd != cmd
+                    and len(other_p) > len(p)
+                    and f" {p} " in f" {other_p} "
+                    for other_cmd, other_p in matched_phrases.items()
+                )
+            }
+            if dominant:
+                matched_phrases = dominant
+
+        matched_commands = list(matched_phrases.keys())
 
         if len(matched_commands) > 1:
             return InterpretationOutcome(

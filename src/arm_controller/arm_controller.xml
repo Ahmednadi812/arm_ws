@@ -1,0 +1,9 @@
+<library path="arm_controller">
+  <class name="arm_controller/armInterface"
+         type="arm_controller::ArmInterface"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      ros2_control Hardware Interface for the physical Arduino robotic arm over Serial
+    </description>
+  </class>
+</library>

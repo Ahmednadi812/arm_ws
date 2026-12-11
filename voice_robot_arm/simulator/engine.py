@@ -66,6 +66,10 @@ def _apply_motion(state: SimulatorState, command: ProvisionalCommandName) -> str
             s, GripperState.CLOSED, CLOSED_GRIPPER_RAD, "Simulated gripper closed."
         ),
         ProvisionalCommandName.HOME: _go_home,
+        ProvisionalCommandName.WAKE_UP: _wake_up,
+        ProvisionalCommandName.PICK_OBJECT: _pick_object,
+        ProvisionalCommandName.PLACE_OBJECT: _place_object,
+        ProvisionalCommandName.SLEEP: _sleep_pose,
     }
     return transitions[command](state)
 
@@ -160,6 +164,58 @@ def _go_home(state: SimulatorState) -> str:
     state.joints.joint_2 = 0.0
     state.joints.joint_3 = 0.0
     return "Simulated arm returned to home joint positions (joint_1..3 = 0 rad)."
+
+
+def _wake_up(state: SimulatorState) -> str:
+    state.x = 0.0
+    state.y = 0.0
+    state.z = 0.0
+    state.joints.joint_1 = 0.0
+    state.joints.joint_2 = 0.0
+    state.joints.joint_3 = 0.0
+    state.gripper_state = GripperState.OPEN
+    state.joints.joint_4 = -0.7
+    state.joints.joint_5 = 0.7
+    return "Simulated arm woke up in ready pose with gripper open (Task 0)."
+
+
+def _pick_object(state: SimulatorState) -> str:
+    state.x = 0.5
+    state.y = 0.5
+    state.z = -0.25
+    state.joints.joint_1 = -1.14
+    state.joints.joint_2 = -0.6
+    state.joints.joint_3 = -0.07
+    state.gripper_state = GripperState.CLOSED
+    state.joints.joint_4 = 0.0
+    state.joints.joint_5 = 0.0
+    return "Simulated arm moved to pick pose and closed gripper (Task 1)."
+
+
+def _place_object(state: SimulatorState) -> str:
+    state.x = -0.5
+    state.y = 0.4
+    state.z = -0.1
+    state.joints.joint_1 = 0.7
+    state.joints.joint_2 = -0.45
+    state.joints.joint_3 = -0.25
+    state.gripper_state = GripperState.OPEN
+    state.joints.joint_4 = -0.7
+    state.joints.joint_5 = 0.7
+    return "Simulated arm moved to place pose and opened gripper (Task 3)."
+
+
+def _sleep_pose(state: SimulatorState) -> str:
+    state.x = 1.0
+    state.y = 0.0
+    state.z = -0.75
+    state.joints.joint_1 = -1.57
+    state.joints.joint_2 = 0.0
+    state.joints.joint_3 = -0.9
+    state.gripper_state = GripperState.CLOSED
+    state.joints.joint_4 = 0.0
+    state.joints.joint_5 = 0.0
+    return "Simulated arm parked in sleep pose (Task 2)."
 
 
 class LightweightRobotSimulator:
