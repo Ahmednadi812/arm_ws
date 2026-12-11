@@ -19,32 +19,64 @@ jobs:
         working-directory: voice_robot_arm/flutter_app
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Accept Android SDK licenses and configure Gradle memory
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$SDK_ROOT" ] && [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+          mkdir -p "$HOME/.gradle"
+          printf 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:ReservedCodeCacheSize=512m -XX:+HeapDumpOnOutOfMemoryError\n' > "$HOME/.gradle/gradle.properties"
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: flutter --version
-      - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-        continue-on-error: true
-      - run: flutter test
-        continue-on-error: true
-      # Debug build on purpose: allows cleartext HTTP to the laptop on the LAN.
-      - run: flutter build apk --debug
-      - run: cp build/app/outputs/flutter-apk/app-debug.apk "$GITHUB_WORKSPACE/VoiceRobotArm.apk"
+
+      - name: Build and verify Android Debug APK
+        run: |
+          set -eo pipefail
+          LOG="$GITHUB_WORKSPACE/build.log"
+          {
+            echo "=== Flutter & Java Environment ==="
+            java -version 2>&1
+            flutter config --jdk-dir="$JAVA_HOME"
+            flutter --version
+            echo "=== flutter pub get ==="
+            flutter pub get
+            echo "=== flutter analyze ==="
+            flutter analyze --no-fatal-infos --no-fatal-warnings
+            echo "=== flutter test ==="
+            flutter test
+            echo "=== flutter build apk --debug ==="
+            flutter build apk --debug --verbose
+          } 2>&1 | tee "$LOG"
+          cp build/app/outputs/flutter-apk/app-debug.apk "$GITHUB_WORKSPACE/VoiceRobotArm.apk"
+          ls -lh "$GITHUB_WORKSPACE/VoiceRobotArm.apk" | tee -a "$LOG"
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: VoiceRobotArm-apk
-          path: VoiceRobotArm.apk
+          name: VoiceRobotArm-apk-and-log
+          path: |
+            VoiceRobotArm.apk
+            build.log
+
       - uses: softprops/action-gh-release@v2
+        if: always()
         with:
           tag_name: apk-latest
           name: VoiceRobotArm APK (latest)
-          body: Debug APK (LAN HTTP allowed). Built by GitHub Actions.
-          files: VoiceRobotArm.apk
+          body: Debug APK (LAN HTTP allowed for Wi-Fi connection to FastAPI). Built automatically by GitHub Actions.
+          files: |
+            VoiceRobotArm.apk
+            build.log
           prerelease: true
           target_commitish: ${{ github.sha }}

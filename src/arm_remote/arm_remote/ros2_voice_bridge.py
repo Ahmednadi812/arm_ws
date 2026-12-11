@@ -25,6 +25,7 @@ JOINT_BASE_STEP_RAD = 0.35
 JOINT_ARM_STEP_RAD = 0.25
 OPEN_GRIPPER_RAD = -1.05
 CLOSED_GRIPPER_RAD = 0.0
+JOINT_STATE_STALE_SECONDS = float(os.environ.get("VOICE_BRIDGE_STALE_SECONDS", "30.0"))
 
 TASK_COMMAND_MAP = {
     "WAKE_UP": 0,
@@ -149,9 +150,11 @@ class Ros2VoiceBridgeNode(Node):
     def is_connected(self) -> bool:
         with self._lock:
             last_seen = self._last_joint_state_wall
-        if last_seen is None or (time.monotonic() - last_seen) > 5.0:
+        if last_seen is None or (time.monotonic() - last_seen) > JOINT_STATE_STALE_SECONDS:
             return False
-        return self._arm_client.server_is_ready() and self._gripper_client.server_is_ready()
+        arm_ok = self._arm_client.server_is_ready() or self._arm_client.wait_for_server(timeout_sec=0.2)
+        gripper_ok = self._gripper_client.server_is_ready() or self._gripper_client.wait_for_server(timeout_sec=0.2)
+        return arm_ok and gripper_ok
 
     def get_status_payload(self) -> dict[str, Any]:
         connected = self.is_connected()
