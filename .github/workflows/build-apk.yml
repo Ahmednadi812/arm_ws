@@ -37,6 +37,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.47.9"
           channel: stable
           cache: true
 
@@ -56,7 +57,7 @@ jobs:
             echo "=== flutter test ==="
             flutter test
             echo "=== flutter build apk --debug ==="
-            flutter build apk --debug --verbose
+            flutter build apk --debug --suppress-analytics
           } 2>&1 | tee "$LOG"
           cp build/app/outputs/flutter-apk/app-debug.apk "$GITHUB_WORKSPACE/VoiceRobotArm.apk"
           ls -lh "$GITHUB_WORKSPACE/VoiceRobotArm.apk" | tee -a "$LOG"
