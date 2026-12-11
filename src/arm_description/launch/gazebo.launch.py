@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from launch.actions import (
     SetEnvironmentVariable,
     IncludeLaunchDescription,
 )
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 
@@ -19,12 +19,8 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
 
-    # Get the package directory
-    arm_description_dir = get_package_share_directory(
-        "arm_description"
-    )
+    arm_description_dir = get_package_share_directory("arm_description")
 
-    # Declare the robot model argument
     model_arg = DeclareLaunchArgument(
         name="model",
         default_value=os.path.join(
@@ -35,26 +31,26 @@ def generate_launch_description():
         description="Absolute path to the robot URDF/Xacro file",
     )
 
-    # Configure Gazebo resource path for meshes and models
+    headless_arg = DeclareLaunchArgument(
+        name="headless",
+        default_value="False",
+        description="Run Gazebo Sim server only (-s) without GUI",
+    )
+    headless = LaunchConfiguration("headless")
+
     gazebo_resource_path = SetEnvironmentVariable(
         name="GZ_SIM_RESOURCE_PATH",
-        value=[
-            str(Path(arm_description_dir).parent.resolve())
-        ],
+        value=[str(Path(arm_description_dir).parent.resolve())],
     )
 
-    # Configure Gazebo compatibility for ROS 2 Humble
     ros_distro = os.environ.get("ROS_DISTRO", "humble")
-
     is_ignition = "True" if ros_distro == "humble" else "False"
-
     physics_engine = (
         ""
         if ros_distro == "humble"
         else "--physics-engine gz-physics-bullet-featherstone-plugin"
     )
 
-    # Process the Xacro file
     robot_description = ParameterValue(
         Command(
             [
@@ -67,7 +63,6 @@ def generate_launch_description():
         value_type=str,
     )
 
-    # Publish the robot description and TF transforms
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -79,24 +74,28 @@ def generate_launch_description():
         ],
     )
 
-    # Launch Gazebo Sim
-    gazebo = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(
-                get_package_share_directory("ros_gz_sim"),
-                "launch",
-                "gz_sim.launch.py",
-            )
-        ),
+    gz_sim_launch = os.path.join(
+        get_package_share_directory("ros_gz_sim"),
+        "launch",
+        "gz_sim.launch.py",
+    )
+
+    gazebo_gui = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(gz_sim_launch),
+        condition=UnlessCondition(headless),
         launch_arguments=[
-            (
-                "gz_args",
-                [" -v 4 -r empty.sdf ", physics_engine],
-            )
+            ("gz_args", [" -v 4 -r empty.sdf ", physics_engine]),
         ],
     )
 
-    # Spawn the robot in Gazebo
+    gazebo_headless = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(gz_sim_launch),
+        condition=IfCondition(headless),
+        launch_arguments=[
+            ("gz_args", [" -s -v 4 -r empty.sdf ", physics_engine]),
+        ],
+    )
+
     gz_spawn_entity = Node(
         package="ros_gz_sim",
         executable="create",
@@ -109,17 +108,12 @@ def generate_launch_description():
         ],
     )
 
-    # Bridge the simulation clock to ROS 2
     gz_ros2_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
         arguments=[
-            # Simulation clock
             "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
-            # RGB camera image
             "/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",
-
-            # Camera calibration information
             "/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo",
         ],
         output="screen",
@@ -128,9 +122,11 @@ def generate_launch_description():
     return LaunchDescription(
         [
             model_arg,
+            headless_arg,
             gazebo_resource_path,
             robot_state_publisher_node,
-            gazebo,
+            gazebo_gui,
+            gazebo_headless,
             gz_ros2_bridge,
             gz_spawn_entity,
         ]

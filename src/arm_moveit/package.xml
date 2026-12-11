@@ -2,10 +2,10 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>arm_moveit</name>
-  <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="your_email@example.com">nadi</maintainer>
-  <license>TODO: License declaration</license>
+  <version>0.1.0</version>
+  <description>MoveIt 2 configuration, SRDF, kinematics, and RViz setup for arm_ws</description>
+  <maintainer email="ahmedqwady1222@gmail.com">nadi</maintainer>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceRobotArm Control Center</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #1e293b;
+      border: 1px solid var(--border);
+    }
+    .badge.ok { border-color: var(--ok); color: #86efac; }
+    .badge.warn { border-color: var(--warn); color: #fde68a; }
+    .badge.danger { border-color: var(--danger); color: #fca5a5; background: rgba(239,68,68,0.15); }
+    .auth-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    input, select, button {
+      font-family: inherit;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 8px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: opacity 0.15s, transform 0.05s; }
+    button:hover:not(:disabled) { opacity: 0.9; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0284c7; border-color: #38bdf8; }
+    .btn-ok { background: #15803d; border-color: #22c55e; }
+    .btn-warn { background: #b45309; border-color: #f59e0b; }
+    .btn-danger { background: #b91c1c; border-color: #ef4444; }
+    main {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+      padding: 16px 20px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card h2 { margin: 0; font-size: 15px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > input[type="text"] { flex: 1; min-width: 200px; }
+    .preview-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .grid-controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .estop-row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+    .estop-btn { padding: 14px; font-size: 16px; letter-spacing: 0.4px; }
+    iframe {
+      width: 100%;
+      height: 360px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #020617;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .log-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 140px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🦾 VoiceRobotArm Control Center</span>
+      <span class="muted">ROS 2 + Gazebo / Hardware</span>
+    </div>
+    <div class="badges">
+      <span id="badge-mode" class="badge">MODE: --</span>
+      <span id="badge-motion" class="badge">MOTION: --</span>
+      <span id="badge-gripper" class="badge">GRIPPER: --</span>
+      <span id="badge-estop" class="badge">E-STOP: --</span>
+      <span id="badge-ws" class="badge">WS: --</span>
+    </div>
+    <div class="auth-bar">
+      <input id="token-input" type="password" placeholder="API Bearer Token" style="width: 220px;" />
+      <button id="connect-btn" class="btn-primary">Connect</button>
+    </div>
+  </header>
+
+  <main>
+    <section style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card">
+        <h2>
+          <span>🎙️ Voice &amp; Text Command / الأوامر الصوتية والنصية</span>
+          <select id="lang-select" aria-label="Language">
+            <option value="ar">العربية (ar-EG)</option>
+            <option value="en">English (en-US)</option>
+          </select>
+        </h2>
+        <div class="row">
+          <button id="mic-btn" class="btn-primary" type="button">🎤 Speak</button>
+          <input id="transcript-input" type="text" placeholder="اكتب أمر مثل: حرك شمال / افتح الجريبر / ارجع للوضع الرئيسي..." />
+          <button id="interpret-btn" type="button">Interpret</button>
+        </div>
+        <div class="preview-box" id="preview-box">
+          <div class="row" style="justify-content: space-between;">
+            <span><strong>Interpretation:</strong> <span id="preview-status">None</span></span>
+            <span><strong>Command:</strong> <code id="preview-command">--</code></span>
+          </div>
+          <div class="muted" id="preview-explanation">Type or speak a command, preview it, then confirm execution.</div>
+          <div class="row">
+            <button id="confirm-exec-btn" class="btn-ok" disabled>Confirm &amp; Execute</button>
+            <button id="clear-preview-btn" type="button">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>🎮 Manual Robot Controls / تحكم مباشر</span></h2>
+        <div class="grid-controls">
+          <button type="button" data-cmd="MOVE_UP">⬆️ Up</button>
+          <button type="button" data-cmd="MOVE_FORWARD">↗️ Forward</button>
+          <button type="button" data-cmd="HOME" class="btn-primary">🏠 Home</button>
+
+          <button type="button" data-cmd="MOVE_LEFT">⬅️ Left</button>
+          <button type="button" data-cmd="MOVE_DOWN">⬇️ Down</button>
+          <button type="button" data-cmd="MOVE_RIGHT">➡️ Right</button>
+
+          <button type="button" data-cmd="OPEN_GRIPPER" class="btn-ok">🖐️ Open Gripper</button>
+          <button type="button" data-cmd="MOVE_BACKWARD">↙️ Backward</button>
+          <button type="button" data-cmd="CLOSE_GRIPPER" class="btn-warn">✊ Close Gripper</button>
+        </div>
+        <div class="estop-row">
+          <button id="estop-btn" type="button" class="btn-danger estop-btn">🛑 EMERGENCY STOP</button>
+          <button id="reset-estop-btn" type="button" class="btn-warn estop-btn">Reset E-Stop</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>📜 Activity Log</span></h2>
+        <div id="log-box" class="log-box"></div>
+      </div>
+    </section>
+
+    <section style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card">
+        <h2>
+          <span>🤖 Live 3D Arm Twin</span>
+          <button id="refresh-status-btn" type="button">Refresh Status</button>
+        </h2>
+        <iframe id="viz-frame" src="/visualizer?embedded=1" title="3D Robot Visualizer"></iframe>
+      </div>
+
+      <div class="card">
+        <h2><span>📐 Joint Telemetry (rad)</span></h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Joint</th>
+              <th>Axis</th>
+              <th>Position (rad)</th>
+              <th>Limits (rad)</th>
+            </tr>
+          </thead>
+          <tbody id="joints-tbody">
+            <tr><td colspan="4" class="muted">Waiting for status...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'voice_robot_arm_token';
+      const tokenInput = document.getElementById('token-input');
+      const connectBtn = document.getElementById('connect-btn');
+      const langSelect = document.getElementById('lang-select');
+      const micBtn = document.getElementById('mic-btn');
+      const transcriptInput = document.getElementById('transcript-input');
+      const interpretBtn = document.getElementById('interpret-btn');
+      const confirmExecBtn = document.getElementById('confirm-exec-btn');
+      const clearPreviewBtn = document.getElementById('clear-preview-btn');
+      const previewStatus = document.getElementById('preview-status');
+      const previewCommand = document.getElementById('preview-command');
+      const previewExplanation = document.getElementById('preview-explanation');
+      const estopBtn = document.getElementById('estop-btn');
+      const resetEstopBtn = document.getElementById('reset-estop-btn');
+      const refreshStatusBtn = document.getElementById('refresh-status-btn');
+      const vizFrame = document.getElementById('viz-frame');
+      const jointsTbody = document.getElementById('joints-tbody');
+      const logBox = document.getElementById('log-box');
+
+      const badgeMode = document.getElementById('badge-mode');
+      const badgeMotion = document.getElementById('badge-motion');
+      const badgeGripper = document.getElementById('badge-gripper');
+      const badgeEstop = document.getElementById('badge-estop');
+      const badgeWs = document.getElementById('badge-ws');
+
+      let authToken = '';
+      let pendingCommand = null;
+      let ws = null;
+
+      function log(msg) {
+        const ts = new Date().toLocaleTimeString();
+        logBox.textContent = `[${ts}] ${msg}\n` + logBox.textContent;
+      }
+
+      function makeUuid() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+      }
+
+      function authHeaders() {
+        return {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + authToken,
+        };
+      }
+
+      async function apiFetch(path, options = {}) {
+        const opts = Object.assign({ headers: authHeaders() }, options);
+        const resp = await fetch(path, opts);
+        const text = await resp.text();
+        let data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { raw: text }; }
+        if (!resp.ok) {
+          const msg = data.message || data.detail || data.error_code || ('HTTP ' + resp.status);
+          throw new Error(msg);
+        }
+        return data;
+      }
+
+      function updateStatusUI(status) {
+        if (!status) return;
+        badgeMode.textContent = `MODE: ${status.execution_mode || '--'} (${status.adapter_name || '--'})`;
+        badgeMode.className = 'badge ' + (status.connected ? 'ok' : 'warn');
+
+        badgeMotion.textContent = `MOTION: ${status.motion_state || '--'}`;
+        badgeMotion.className = 'badge ' + (status.motion_state === 'IDLE' ? 'ok' : status.motion_state === 'EXECUTING' ? 'warn' : 'danger');
+
+        badgeGripper.textContent = `GRIPPER: ${status.gripper_state || '--'}`;
+        badgeEstop.textContent = status.emergency_stopped ? 'E-STOP: ACTIVE' : 'E-STOP: CLEAR';
+        badgeEstop.className = 'badge ' + (status.emergency_stopped ? 'danger' : 'ok');
+
+        if (Array.isArray(status.joint_states)) {
+          jointsTbody.innerHTML = status.joint_states.map((j) => `
+            <tr>
+              <td><code>${j.name}</code>${j.mimic_of ? ` <span class="muted">(mimic ${j.mimic_of})</span>` : ''}</td>
+              <td>${j.axis}</td>
+              <td><strong>${Number(j.position_rad).toFixed(4)}</strong></td>
+              <td class="muted">[${Number(j.min_rad).toFixed(2)}, ${Number(j.max_rad).toFixed(2)}]</td>
+            </tr>
+          `).join('');
+        }
+
+        try {
+          if (vizFrame.contentWindow && typeof vizFrame.contentWindow.updateRobotState === 'function') {
+            vizFrame.contentWindow.updateRobotState(status);
+          }
+        } catch (_) {}
+      }
+
+      async function refreshStatus() {
+        if (!authToken) return;
+        try {
+          const st = await apiFetch('/robot/status');
+          updateStatusUI(st);
+        } catch (err) {
+          log(`Status error: ${err.message}`);
+        }
+      }
+
+      function connectWebSocket() {
+        if (!authToken) return;
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+        }
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = `${proto}//${window.location.host}/ws/simulator`;
+        ws = new WebSocket(url, ['bearer', authToken]);
+        badgeWs.textContent = 'WS: CONNECTING';
+        badgeWs.className = 'badge warn';
+
+        ws.onopen = () => {
+          badgeWs.textContent = 'WS: LIVE';
+          badgeWs.className = 'badge ok';
+          log('WebSocket connected to /ws/simulator');
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg && msg.type === 'state_snapshot' && msg.data) {
+              updateStatusUI(msg.data);
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => {
+          badgeWs.textContent = 'WS: CLOSED';
+          badgeWs.className = 'badge danger';
+        };
+      }
+
+      async function interpretTranscript() {
+        const transcript = transcriptInput.value.trim();
+        if (!transcript) return;
+        try {
+          const res = await apiFetch('/command/interpret', {
+            method: 'POST',
+            body: JSON.stringify({ transcript, language: langSelect.value }),
+          });
+          previewStatus.textContent = res.interpretation_status || '--';
+          previewCommand.textContent = res.command || '--';
+          previewExplanation.textContent = res.explanation || '';
+          if (res.interpretation_status === 'VALID' && res.command) {
+            pendingCommand = res.command;
+            confirmExecBtn.disabled = false;
+            log(`Interpreted "${transcript}" -> ${res.command}`);
+          } else {
+            pendingCommand = null;
+            confirmExecBtn.disabled = true;
+            log(`Interpretation ${res.interpretation_status}: ${res.explanation || ''}`);
+          }
+        } catch (err) {
+          log(`Interpret error: ${err.message}`);
+        }
+      }
+
+      async function executeCommand(cmd, source) {
+        try {
+          log(`Sending ${cmd}...`);
+          const res = await apiFetch('/command', {
+            method: 'POST',
+            body: JSON.stringify({
+              command: cmd,
+              parameters: {},
+              language: langSelect.value,
+              request_id: makeUuid(),
+              source,
+            }),
+          });
+          log(`${cmd}: ${res.status} — ${res.message || ''}`);
+          await refreshStatus();
+        } catch (err) {
+          log(`${cmd} failed: ${err.message}`);
+          await refreshStatus();
+        }
+      }
+
+      connectBtn.addEventListener('click', () => {
+        authToken = tokenInput.value.trim();
+        if (!authToken) {
+          log('Enter an API Bearer Token first.');
+          return;
+        }
+        localStorage.setItem(STORAGE_KEY, authToken);
+        refreshStatus();
+        connectWebSocket();
+      });
+
+      interpretBtn.addEventListener('click', interpretTranscript);
+      transcriptInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') interpretTranscript();
+      });
+
+      confirmExecBtn.addEventListener('click', async () => {
+        if (!pendingCommand) return;
+        const cmd = pendingCommand;
+        await executeCommand(cmd, 'voice');
+      });
+
+      clearPreviewBtn.addEventListener('click', () => {
+        pendingCommand = null;
+        confirmExecBtn.disabled = true;
+        previewStatus.textContent = 'None';
+        previewCommand.textContent = '--';
+        previewExplanation.textContent = 'Type or speak a command, preview it, then confirm execution.';
+      });
+
+      document.querySelectorAll('[data-cmd]').forEach((btn) => {
+        btn.addEventListener('click', () => executeCommand(btn.getAttribute('data-cmd'), 'ui'));
+      });
+
+      estopBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiFetch('/stop', {
+            method: 'POST',
+            body: JSON.stringify({
+              reason: 'Operator emergency stop from Web Control Center',
+              request_id: makeUuid(),
+            }),
+          });
+          log(`E-STOP: ${res.status} — ${res.message}`);
+          await refreshStatus();
+        } catch (err) {
+          log(`E-STOP error: ${err.message}`);
+        }
+      });
+
+      resetEstopBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiFetch('/robot/estop/reset', { method: 'POST', body: '{}' });
+          updateStatusUI(res);
+          log('Emergency stop cleared.');
+        } catch (err) {
+          log(`Reset E-Stop error: ${err.message}`);
+        }
+      });
+
+      refreshStatusBtn.addEventListener('click', refreshStatus);
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        micBtn.disabled = true;
+        micBtn.title = 'Web Speech API unavailable in this browser';
+      } else {
+        micBtn.addEventListener('click', () => {
+          const rec = new SpeechRecognition();
+          rec.lang = langSelect.value === 'ar' ? 'ar-EG' : 'en-US';
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          micBtn.textContent = '🔴 Listening...';
+          rec.onresult = (ev) => {
+            transcriptInput.value = ev.results[0][0].transcript;
+            interpretTranscript();
+          };
+          rec.onerror = (ev) => log(`Speech error: ${ev.error}`);
+          rec.onend = () => { micBtn.textContent = '🎤 Speak'; };
+          rec.start();
+        });
+      }
+
+      vizFrame.addEventListener('load', refreshStatus);
+
+      const hash = window.location.hash || '';
+      const match = hash.match(/token=([^&]+)/);
+      if (match && match[1]) {
+        authToken = decodeURIComponent(match[1]);
+        localStorage.setItem(STORAGE_KEY, authToken);
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } else {
+        authToken = localStorage.getItem(STORAGE_KEY) || '';
+      }
+      if (authToken) {
+        tokenInput.value = authToken;
+        refreshStatus();
+        connectWebSocket();
+      } else {
+        log('Paste API_AUTH_TOKEN and click Connect.');
+      }
+    })();
+  </script>
+</body>
+</html>
