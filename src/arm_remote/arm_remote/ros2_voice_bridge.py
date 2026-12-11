@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Any
 
+from arm_msgs.action import ArmTask
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
 from flask import Flask, jsonify, request
@@ -25,6 +26,20 @@ JOINT_ARM_STEP_RAD = 0.25
 OPEN_GRIPPER_RAD = -1.05
 CLOSED_GRIPPER_RAD = 0.0
 
+TASK_COMMAND_MAP = {
+    "WAKE_UP": 0,
+    "PICK_OBJECT": 1,
+    "SLEEP": 2,
+    "PLACE_OBJECT": 3,
+}
+
+TASK_FALLBACK_POSES = {
+    0: ([0.0, 0.0, 0.0], -0.7),
+    1: ([-1.14, -0.6, -0.07], 0.0),
+    2: ([-1.57, 0.0, -0.9], 0.0),
+    3: ([0.7, -0.45, -0.25], -0.7),
+}
+
 ALLOWED_COMMANDS = frozenset(
     {
         "MOVE_LEFT",
@@ -36,6 +51,10 @@ ALLOWED_COMMANDS = frozenset(
         "OPEN_GRIPPER",
         "CLOSE_GRIPPER",
         "HOME",
+        "WAKE_UP",
+        "PICK_OBJECT",
+        "PLACE_OBJECT",
+        "SLEEP",
         "STOP",
     }
 )
@@ -118,6 +137,7 @@ class Ros2VoiceBridgeNode(Node):
         self._gripper_client = ActionClient(
             self, FollowJointTrajectory, "/gripper_controller/follow_joint_trajectory"
         )
+        self._task_client = ActionClient(self, ArmTask, "/task_server")
 
     def _joint_state_cb(self, msg: JointState) -> None:
         with self._lock:
@@ -240,7 +260,20 @@ class Ros2VoiceBridgeNode(Node):
             except Exception as exc:  # noqa: BLE001
                 self.get_logger().warning(f"Failed to cancel active goal: {exc}")
 
-        if active_ctrl == "arm" and self._arm_client.server_is_ready():
+        if active_ctrl == "task_server":
+            if self._arm_client.server_is_ready():
+                self._send_hold_trajectory(
+                    self._arm_client,
+                    ["joint_1", "joint_2", "joint_3"],
+                    [positions["joint_1"], positions["joint_2"], positions["joint_3"]],
+                )
+            if self._gripper_client.server_is_ready():
+                self._send_hold_trajectory(
+                    self._gripper_client,
+                    ["joint_4"],
+                    [positions["joint_4"]],
+                )
+        elif active_ctrl == "arm" and self._arm_client.server_is_ready():
             self._send_hold_trajectory(
                 self._arm_client,
                 ["joint_1", "joint_2", "joint_3"],
@@ -373,6 +406,21 @@ class Ros2VoiceBridgeNode(Node):
             j1 = cur["joint_1"]
             j2 = cur["joint_2"]
             j3 = cur["joint_3"]
+
+            if command in TASK_COMMAND_MAP:
+                status, message, error_code = self._run_task(TASK_COMMAND_MAP[command])
+                record = {
+                    "command_id": command_id,
+                    "request_id": request_id,
+                    "command": command,
+                    "language": language,
+                    "source": source,
+                    "status": status,
+                    "hardware_connected": self.is_connected(),
+                    "message": message,
+                    "error_code": error_code,
+                }
+                return 200, self._store_record(command_id, record)
 
             if command == "MOVE_LEFT":
                 target_joints = ["joint_1", "joint_2", "joint_3"]
@@ -514,6 +562,68 @@ class Ros2VoiceBridgeNode(Node):
 
         err_str = wrapped_result.result.error_string or f"error_code={err_code}"
         return "FAILED", f"Trajectory failed: {err_str}", "CONTROLLER_ERROR"
+
+    def _run_task(self, task_number: int) -> tuple[str, str, str | None]:
+        if self._task_client.server_is_ready():
+            goal = ArmTask.Goal()
+            goal.task_number = int(task_number)
+            send_future = self._task_client.send_goal_async(goal)
+            deadline = time.monotonic() + 55.0
+            while not send_future.done():
+                if self._cancel_event.is_set():
+                    return "STOPPED", "Task aborted by emergency stop.", None
+                if time.monotonic() > deadline:
+                    return (
+                        "TIMED_OUT",
+                        "Timed out waiting for /task_server goal acceptance.",
+                        "BRIDGE_TIMEOUT",
+                    )
+                time.sleep(0.05)
+
+            goal_handle = send_future.result()
+            if goal_handle is not None and goal_handle.accepted:
+                with self._lock:
+                    self._active_controller = "task_server"
+                    self._active_goal_handle = goal_handle
+
+                result_future = goal_handle.get_result_async()
+                while not result_future.done():
+                    if self._cancel_event.is_set():
+                        try:
+                            goal_handle.cancel_goal_async()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return "STOPPED", "Task canceled by emergency stop.", None
+                    if time.monotonic() > deadline:
+                        try:
+                            goal_handle.cancel_goal_async()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return (
+                            "TIMED_OUT",
+                            "Timed out waiting for MoveIt task execution.",
+                            "BRIDGE_TIMEOUT",
+                        )
+                    time.sleep(0.05)
+
+                if self._cancel_event.is_set():
+                    return "STOPPED", "Task stopped by emergency stop.", None
+
+                wrapped = result_future.result()
+                if wrapped is not None and wrapped.result.success:
+                    return "COMPLETED", f"Executed MoveIt task {task_number} successfully.", None
+                return "FAILED", f"MoveIt task {task_number} failed or aborted.", "CONTROLLER_ERROR"
+
+        # Fallback if /task_server is unavailable: execute arm then gripper directly
+        arm_pos, gripper_pos = TASK_FALLBACK_POSES[task_number]
+        status, message, err = self._run_trajectory(
+            self._arm_client, "arm", ["joint_1", "joint_2", "joint_3"], arm_pos, 1.2
+        )
+        if status != "COMPLETED":
+            return status, message, err
+        return self._run_trajectory(
+            self._gripper_client, "gripper", ["joint_4"], [gripper_pos], 0.6
+        )
 
 
 def create_app(node: Ros2VoiceBridgeNode, expected_token: str) -> Flask:

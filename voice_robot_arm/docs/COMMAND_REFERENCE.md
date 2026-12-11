@@ -6,7 +6,7 @@ Every command must be accepted **both** by the deterministic interpreter (`backe
 
 ---
 
-## 1. Currently Supported Provisional Commands (`10` Total)
+## 1. Currently Supported Provisional Commands (`14` Total)
 
 All phrases listed below are actually present in the current source code (matching works after lowercasing, removing Arabic diacritics, normalizing `أ/إ/آ → ا`, `ة → ه`, `ى → ي`, replacing `_` with space, and stripping punctuation).
 
@@ -21,6 +21,10 @@ All phrases listed below are actually present in the current source code (matchi
 | `OPEN_GRIPPER` *(Provisional)* | `open_gripper`, `open gripper`, `open the gripper`, `open hand`, `open the hand`, `release gripper`, `release` | `افتح الماسك`, `افتح القبضة` | `افتح الجريبر`, `افتح الكماشة`, `افتح الايد`, `افتح ايد الروبوت`, `فك الماسك`, `سيب` | Sets `gripper_state = OPEN`, `joint_4 = -1.05 rad`, and `joint_5 = +1.05 rad` (`mimic` `-joint_4`). | Yes | Yes | Ahmed must confirm real calibrated open angle, resolve `joint_5` controller mismatch, and verify servo stall protection. |
 | `CLOSE_GRIPPER` *(Provisional)* | `close_gripper`, `close gripper`, `close the gripper`, `close hand`, `close the hand`, `grab`, `grip` | `اقفل الماسك`, `اغلق الماسك`, `اقفل القبضة`, `اغلق القبضة` | `اقفل الجريبر`, `اغلق الجريبر`, `اقفل الكماشة`, `اقفل الايد`, `امسك`, `اقبض` | Sets `gripper_state = CLOSED`, `joint_4 = 0.0 rad`, and `joint_5 = 0.0 rad`. | Yes | Yes | Ahmed must confirm real calibrated close angle, current/force limiting, and gripper firmware ack. |
 | `HOME` *(Provisional)* | `home`, `go home`, `return home`, `return to home`, `reset position`, `home position` | `نقطة البداية`, `ارجع للبداية`, `وضع البداية`, `الوضع الاصلي`, `ارجع للوضع الاصلي` | `رجع للبداية`, `البيت`, `هوم` | Resets `joint_1..3` and simulated `(x, y, z)` to `0.0` (preserves gripper open/close state). | Yes | Yes | Ahmed must match physical `home` group state in `arm.srdf` and safe trajectory planning. |
+| `WAKE_UP` *(Task 0)* | `wake_up`, `wake up`, `wakeup`, `weekup`, `wake`, `get ready`, `ready position`, `stand by`, `task 0`, `task zero` | `استيقظ`, `استعد`, `وضع الاستعداد`, `مهمة 0` | `اصحى`, `صحصح`, `خليك جاهز`, `تاسك 0`, `تاسك صفر` | Executes MoveIt Task 0: moves arm to `(0.0, 0.0, 0.0)` and opens gripper (`joint_4 = -0.7`, `joint_5 = +0.7`). | Yes | Yes | Verify `/task_server` or bridge fallback path on physical calibration. |
+| `PICK_OBJECT` *(Task 1)* | `pick_object`, `pick pen`, `pick up`, `pickup`, `grab pen`, `grab object`, `hold pen`, `take pen`, `task 1`, `task one` | `التقط القلم`, `التقط`, `امسك الجسم`, `وضع الالتقاط`, `مهمة 1` | `امسك القلم`, `شيل القلم`, `شيل`, `هات القلم`, `ناولني القلم`, `خد القلم`, `تاسك 1`, `تاسك واحد` | Executes MoveIt Task 1: moves arm to `(-1.14, -0.60, -0.07)` and closes gripper (`0.0`). | Yes | Yes | Confirm physical pen pickup pose & gripper force/stall protection. |
+| `PLACE_OBJECT` *(Task 3)* | `place_object`, `place`, `place pen`, `put down`, `drop pen`, `release pen`, `leave the pen`, `task 3`, `task three` | `ضع القلم`, `اترك القلم`, `وضع الافلات`, `مهمة 3` | `حط القلم`, `سيب القلم`, `نزل القلم`, `فك القلم`, `تاسك 3`, `تاسك تلاتة` | Executes MoveIt Task 3: moves arm to `(0.70, -0.45, -0.25)` and opens gripper (`-0.7`). | Yes | Yes | Confirm table clearance at place pose before physical deployment. |
+| `SLEEP` *(Task 2)* | `sleep`, `go to sleep`, `sleep mode`, `sleep position`, `rest mode`, `park arm`, `stand down`, `task 2`, `task two` | `نام`, `وضع النوم`, `استريح`, `وضع الراحة`, `مهمة 2` | `نيم الذراع`, `روح نام`, `تاسك 2`, `تاسك اتنين` | Executes MoveIt Task 2: parks arm at `(-1.57, 0.0, -0.90)` and closes gripper (`0.0`). | Yes | Yes | Verify compact rest pose clearance on physical mount. |
 | `STOP` *(Provisional)* | `stop`, `emergency stop`, `halt`, `abort`, `freeze` | `توقف`, `ايقاف طارئ`, `ايقاف`, `وقف الذراع`, `قف` | `وقف`, `اقف`, `استوب` | Preempts any in-flight simulated motion, sets `motion_state = STOPPED`, latches `emergency_stopped = true`. **Physical hardware E-Stop is `false` / NOT present.** | Yes | Yes *(Software simulation only)* | Ahmed must implement and independently certify hardware/firmware E-Stop cutoff and manual reset. |
 
 ---
@@ -29,9 +33,9 @@ All phrases listed below are actually present in the current source code (matchi
 
 The interpreter and validator intentionally refuse the following inputs so raw AI/voice text can never surprise a robot:
 
-- **Any numbers, angles, or units:** Phrases containing digits (`0-9`, `٠-٩`), `degree`/`degrees`/`درجة`, `angle`/`زاوية`, `cm`/`mm`/`meter`/`سنتي`/`سم`/`ملي`/`متر`, `percent`/`بالمية`, `speed`/`velocity`/`سرعة` → rejected as `UNSUPPORTED`.
+- **Any arbitrary numbers, angles, or units:** Phrases containing digits (`0-9`, `٠-٩`) outside exact task numbers (`task 0..3` / `تاسك 0..3`), `degree`/`degrees`/`درجة`, `angle`/`زاوية`, `cm`/`mm`/`meter`/`سنتي`/`سم`/`ملي`/`متر`, `percent`/`بالمية`, `speed`/`velocity`/`سرعة` → rejected as `UNSUPPORTED`.
 - **Direct hardware or joint terms:** `joint`/`مفصل`, `motor`/`موتور`/`محرك`, `pwm`, `gcode`, `ros`, `arduino`, `calibrate`/`معايرة` → rejected as `UNSUPPORTED`.
-- **Unimplemented compound tasks:** `pick up`, `pickup`, `place`, `drop`, `wave`, `rotate`, `spin`, `دور`, `التقط`, `شيل`, `حط`, `نزل الكوباية` (note: backend rejects `نزل الكوباية` as `UNSUPPORTED`) → rejected.
+- **Unimplemented actions:** `wave`, `rotate`, `spin`, `دور` → rejected as `UNSUPPORTED`.
 - **Negations & cancellations:** `don't`, `not`, `never`, `cancel`, `undo`, `لا`, `مش`, `متحركش`, `ماتحركش`, `متفتحش`, `ماتفتحش`, `متقفلش`, `ماتقفلش`, `بلاش` → rejected as `AMBIGUOUS`.
 - **Conflicting pairs in one sentence:** e.g. `"move left and right"`, `"افتح واقفل الماسك"`, `"فوق وتحت"`, `"قدام وورا"` → rejected as `AMBIGUOUS`.
 - **Incomplete fragments alone:** `"move"`, `"arm"`, `"open"`, `"gripper"`, `"حرك"`, `"الماسك"`, `"افتح"` → rejected as `UNRECOGNIZED`.

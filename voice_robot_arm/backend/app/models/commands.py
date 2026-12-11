@@ -28,6 +28,10 @@ class ProvisionalCommandName(str, Enum):
     OPEN_GRIPPER = "OPEN_GRIPPER"
     CLOSE_GRIPPER = "CLOSE_GRIPPER"
     HOME = "HOME"
+    WAKE_UP = "WAKE_UP"
+    PICK_OBJECT = "PICK_OBJECT"
+    PLACE_OBJECT = "PLACE_OBJECT"
+    SLEEP = "SLEEP"
     STOP = "STOP"
 
 

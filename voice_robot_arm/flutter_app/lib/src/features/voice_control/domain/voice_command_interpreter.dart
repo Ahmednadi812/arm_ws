@@ -32,6 +32,10 @@ class VoiceCommandInterpreter {
     'OPEN_GRIPPER',
     'CLOSE_GRIPPER',
     'HOME',
+    'WAKE_UP',
+    'PICK_OBJECT',
+    'PLACE_OBJECT',
+    'SLEEP',
     'STOP',
   ];
 
@@ -78,10 +82,6 @@ class VoiceCommandInterpreter {
     'percent',
     'rotate',
     'spin',
-    'pick up',
-    'pickup',
-    'place',
-    'drop',
     'wave',
     'calibrate',
     'gcode',
@@ -103,9 +103,6 @@ class VoiceCommandInterpreter {
     'متر',
     'بالميه',
     'دور',
-    'التقط',
-    'شيل',
-    'حط',
     'معايره',
   ];
 
@@ -315,6 +312,102 @@ class VoiceCommandInterpreter {
       'البيت',
       'هوم',
     ],
+    'WAKE_UP': [
+      'wake up',
+      'wakeup',
+      'weekup',
+      'wake',
+      'get ready',
+      'ready position',
+      'stand by',
+      'task zero',
+      'اصحي',
+      'استيقظ',
+      'صحصح',
+      'استعد',
+      'وضع الاستعداد',
+      'خليك جاهز',
+      'تاسك صفر',
+      'مهمه صفر',
+    ],
+    'PICK_OBJECT': [
+      'pick pen',
+      'pick the pen',
+      'pick up',
+      'pick up pen',
+      'pick up the pen',
+      'pickup',
+      'pickup pen',
+      'grab pen',
+      'grab the pen',
+      'grab object',
+      'pick object',
+      'hold pen',
+      'hold the pen',
+      'take pen',
+      'take the pen',
+      'task one',
+      'امسك القلم',
+      'التقط القلم',
+      'التقط',
+      'شيل القلم',
+      'شيل',
+      'هات القلم',
+      'ناولني القلم',
+      'خد القلم',
+      'امسك الشيء',
+      'امسك الجسم',
+      'التقط الجسم',
+      'وضع الالتقاط',
+      'تاسك واحد',
+      'مهمه واحد',
+    ],
+    'PLACE_OBJECT': [
+      'place',
+      'place pen',
+      'place the pen',
+      'put down',
+      'put down pen',
+      'put down the pen',
+      'drop pen',
+      'drop the pen',
+      'release pen',
+      'release the pen',
+      'leave the pen',
+      'task three',
+      'حط القلم',
+      'ضع القلم',
+      'سيب القلم',
+      'اترك القلم',
+      'نزل القلم',
+      'فك القلم',
+      'وضع الافلات',
+      'حط الشيء',
+      'تاسك تلاته',
+      'تاسك ثلاثه',
+      'مهمه تلاته',
+      'مهمه ثلاثه',
+    ],
+    'SLEEP': [
+      'sleep',
+      'go to sleep',
+      'sleep mode',
+      'sleep position',
+      'rest mode',
+      'park arm',
+      'stand down',
+      'task two',
+      'نام',
+      'نيم الذراع',
+      'وضع النوم',
+      'روح نام',
+      'استريح',
+      'وضع الراحه',
+      'تاسك اتنين',
+      'تاسك اثنين',
+      'مهمه اتنين',
+      'مهمه اثنين',
+    ],
     'STOP': [
       'stop',
       'emergency stop',
@@ -332,9 +425,28 @@ class VoiceCommandInterpreter {
     ],
   };
 
+  static const Map<String, String> _exactTaskDigitMap = {
+    'task 0': 'WAKE_UP',
+    'task 1': 'PICK_OBJECT',
+    'task 2': 'SLEEP',
+    'task 3': 'PLACE_OBJECT',
+    'تاسك 0': 'WAKE_UP',
+    'تاسك 1': 'PICK_OBJECT',
+    'تاسك 2': 'SLEEP',
+    'تاسك 3': 'PLACE_OBJECT',
+    'مهمه 0': 'WAKE_UP',
+    'مهمه 1': 'PICK_OBJECT',
+    'مهمه 2': 'SLEEP',
+    'مهمه 3': 'PLACE_OBJECT',
+  };
+
   static String normalize(String input) {
     var cleaned = input.trim().toLowerCase();
     cleaned = cleaned.replaceAll(_arabicDiacritics, '');
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    for (var i = 0; i < arabicDigits.length; i++) {
+      cleaned = cleaned.replaceAll(arabicDigits[i], '$i');
+    }
     cleaned = cleaned
         .replaceAll('أ', 'ا')
         .replaceAll('إ', 'ا')
@@ -384,6 +496,18 @@ class VoiceCommandInterpreter {
       );
     }
 
+    final exactTask = _exactTaskDigitMap[normalized];
+    if (exactTask != null && activeAllowlist.contains(exactTask)) {
+      return LocalInterpretationResult(
+        status: InterpretationStatus.valid,
+        normalizedTranscript: normalized,
+        command: exactTask,
+        explanation: isAr
+            ? 'تمت مطابقة "${transcript.trim()}" مع الأمر المعتمد $exactTask.'
+            : 'Matched "${transcript.trim()}" to allowlisted command $exactTask.',
+      );
+    }
+
     if (_digits.hasMatch(transcript) || _containsAny(normalized, _unsupportedTerms)) {
       return LocalInterpretationResult(
         status: InterpretationStatus.unsupported,
@@ -408,17 +532,46 @@ class VoiceCommandInterpreter {
       }
     }
 
-    final matched = <String>[];
+    final matchedPhrases = <String, String>{};
     final padded = ' $normalized ';
     for (final entry in _commandPhrases.entries) {
       if (!activeAllowlist.contains(entry.key)) continue;
-      final normalizedPhrases = entry.value.map(normalize).toList();
+      final normalizedPhrases = entry.value.map(normalize).toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
       if (normalizedPhrases.contains(normalized) ||
-          normalize(entry.key) == normalized ||
-          normalizedPhrases.any((p) => padded.contains(' $p '))) {
-        matched.add(entry.key);
+          normalize(entry.key) == normalized) {
+        matchedPhrases[entry.key] = normalized;
+      } else {
+        for (final p in normalizedPhrases) {
+          if (padded.contains(' $p ')) {
+            matchedPhrases[entry.key] = p;
+            break;
+          }
+        }
       }
     }
+
+    if (matchedPhrases.length > 1) {
+      final dominant = <String, String>{};
+      for (final entry in matchedPhrases.entries) {
+        final isSubsumed = matchedPhrases.entries.any(
+          (other) =>
+              other.key != entry.key &&
+              other.value.length > entry.value.length &&
+              ' ${other.value} '.contains(' ${entry.value} '),
+        );
+        if (!isSubsumed) {
+          dominant[entry.key] = entry.value;
+        }
+      }
+      if (dominant.isNotEmpty) {
+        matchedPhrases
+          ..clear()
+          ..addAll(dominant);
+      }
+    }
+
+    final matched = matchedPhrases.keys.toList();
 
     if (matched.length > 1) {
       return LocalInterpretationResult(

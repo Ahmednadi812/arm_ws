@@ -46,8 +46,13 @@ private:
       [this]() {
         arm_move_group_ = std::make_shared<moveit::planning_interface::MoveGroupInterface>(
           shared_from_this(), "arm");
+        arm_move_group_->setMaxVelocityScalingFactor(0.5);
+        arm_move_group_->setMaxAccelerationScalingFactor(0.5);
+
         gripper_move_group_ = std::make_shared<moveit::planning_interface::MoveGroupInterface>(
           shared_from_this(), "gripper");
+        gripper_move_group_->setMaxVelocityScalingFactor(0.5);
+        gripper_move_group_->setMaxAccelerationScalingFactor(0.5);
       });
   }
 
@@ -100,8 +105,12 @@ private:
     } else if (task_number == 2) {
       arm_joint_goal = {-1.57, 0.0, -0.9};
       gripper_joint_goal = {0.0, 0.0};
+    } else if (task_number == 3) {
+      arm_joint_goal = {0.7, -0.45, -0.25};
+      gripper_joint_goal = {-0.7, 0.7};
     } else {
-      RCLCPP_ERROR(get_logger(), "Invalid task_number: %d (expected 0, 1, or 2)", task_number);
+      RCLCPP_ERROR(
+        get_logger(), "Invalid task_number: %d (expected 0, 1, 2, or 3)", task_number);
       result->success = false;
       goal_handle->abort(result);
       return;

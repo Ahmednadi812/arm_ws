@@ -38,8 +38,8 @@ def status():
 
 @app.route("/task/<int:task_number>", methods=["POST"])
 def trigger_task(task_number: int):
-    if task_number not in (0, 1, 2):
-        return jsonify({"ok": False, "error": "task_number must be 0, 1, or 2"}), 400
+    if task_number not in (0, 1, 2, 3):
+        return jsonify({"ok": False, "error": "task_number must be 0, 1, 2, or 3"}), 400
     ok, message = send_task_goal(task_number)
     code = 200 if ok else 503
     return jsonify({"ok": ok, "message": message, "task_number": task_number}), code

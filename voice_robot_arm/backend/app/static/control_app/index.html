@@ -164,7 +164,7 @@
         </h2>
         <div class="row">
           <button id="mic-btn" class="btn-primary" type="button">🎤 Speak</button>
-          <input id="transcript-input" type="text" placeholder="اكتب أمر مثل: حرك شمال / افتح الجريبر / ارجع للوضع الرئيسي..." />
+          <input id="transcript-input" type="text" placeholder="اكتب أمر مثل: امسك القلم / سيب القلم / اصحى / حرك شمال..." />
           <button id="interpret-btn" type="button">Interpret</button>
         </div>
         <div class="preview-box" id="preview-box">
@@ -177,6 +177,16 @@
             <button id="confirm-exec-btn" class="btn-ok" disabled>Confirm &amp; Execute</button>
             <button id="clear-preview-btn" type="button">Clear</button>
           </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>🎯 Smart Tasks / المهام المركبة (MoveIt 2)</span></h2>
+        <div class="grid-controls" style="grid-template-columns: repeat(2, 1fr);">
+          <button type="button" data-cmd="WAKE_UP" class="btn-primary">🌅 Wake Up / اصحى (Task 0)</button>
+          <button type="button" data-cmd="PICK_OBJECT" class="btn-ok">🖊️ Grab Pen / امسك القلم (Task 1)</button>
+          <button type="button" data-cmd="PLACE_OBJECT" class="btn-warn">📥 Place Pen / سيب القلم (Task 3)</button>
+          <button type="button" data-cmd="SLEEP">😴 Sleep / وضع النوم (Task 2)</button>
         </div>
       </div>
 

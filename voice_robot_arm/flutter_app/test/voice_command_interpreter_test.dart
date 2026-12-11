@@ -48,6 +48,34 @@ void main() {
       );
       expect(forward.status, InterpretationStatus.valid);
       expect(forward.command, 'MOVE_FORWARD');
+
+      final grabPen = interpreter.interpret(
+        transcript: 'امسك القلم',
+        language: AppLanguage.ar,
+      );
+      expect(grabPen.status, InterpretationStatus.valid);
+      expect(grabPen.command, 'PICK_OBJECT');
+
+      final placePen = interpreter.interpret(
+        transcript: 'سيب القلم',
+        language: AppLanguage.ar,
+      );
+      expect(placePen.status, InterpretationStatus.valid);
+      expect(placePen.command, 'PLACE_OBJECT');
+
+      final wake = interpreter.interpret(
+        transcript: 'اصحى',
+        language: AppLanguage.ar,
+      );
+      expect(wake.status, InterpretationStatus.valid);
+      expect(wake.command, 'WAKE_UP');
+
+      final sleepTask = interpreter.interpret(
+        transcript: 'تاسك 2',
+        language: AppLanguage.ar,
+      );
+      expect(sleepTask.status, InterpretationStatus.valid);
+      expect(sleepTask.command, 'SLEEP');
     });
 
     test('rejects ambiguous, negated, numeric, and incomplete phrases', () {

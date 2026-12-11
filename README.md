@@ -329,15 +329,20 @@ cd ~/arm_ws
 | `OPEN_GRIPPER` | `joint_4 = -1.05 rad` (`joint_5 = +1.05`) | `open gripper`, `release` | `افتح الجريبر`, `افتح اليد` |
 | `CLOSE_GRIPPER` | `joint_4 = 0.0 rad` (`joint_5 = 0.0`) | `close gripper`, `grab` | `اقفل الجريبر`, `اقفل اليد` |
 | `HOME` | `joint_1..3 = 0.0 rad` | `home`, `reset arm` | `ارجع للوضع الرئيسي`, `هوم` |
+| `WAKE_UP` | MoveIt Task `0` (`0,0,0` + open `-0.7`) | `wake up`, `wakeup`, `weekup`, `task 0` | `اصحى`, `استعد`, `تاسك 0` |
+| `PICK_OBJECT` | MoveIt Task `1` (`-1.14,-0.6,-0.07` + close `0`) | `pick pen`, `pick up`, `grab pen`, `task 1` | `امسك القلم`, `التقط القلم`, `شيل القلم`, `تاسك 1` |
+| `PLACE_OBJECT` | MoveIt Task `3` (`0.7,-0.45,-0.25` + open `-0.7`) | `place pen`, `put down`, `release pen`, `task 3` | `سيب القلم`, `حط القلم`, `ضع القلم`, `تاسك 3` |
+| `SLEEP` | MoveIt Task `2` (`-1.57,0,-0.9` + close `0`) | `sleep`, `go to sleep`, `park arm`, `task 2` | `نيم الذراع`, `وضع النوم`, `نام`, `تاسك 2` |
 | `STOP` | Immediate E-Stop latch | `stop`, `emergency stop` | `قف`, `توقف طوارئ` |
 
 ### MoveIt 2 Predefined Tasks (`/task_server` & Port `5000`)
 
 | `task_number` | Pose | Arm `(joint_1, joint_2, joint_3)` rad | Gripper `(joint_4, joint_5)` rad |
 |---|---|---|---|
-| `0` | **Home** (Open Gripper) | `(0.0, 0.0, 0.0)` | `(-0.7, 0.7)` |
-| `1` | **Pick / Grab** (Close Gripper) | `(-1.14, -0.60, -0.07)` | `(0.0, 0.0)` |
+| `0` | **Wake Up / Home** (Open Gripper) | `(0.0, 0.0, 0.0)` | `(-0.7, 0.7)` |
+| `1` | **Pick / Grab Pen** (Close Gripper) | `(-1.14, -0.60, -0.07)` | `(0.0, 0.0)` |
 | `2` | **Sleep** (Close Gripper) | `(-1.57, 0.0, -0.90)` | `(0.0, 0.0)` |
+| `3` | **Place / Release Pen** (Open Gripper) | `(0.70, -0.45, -0.25)` | `(-0.7, 0.7)` |
 
 ### Euler / Quaternion Conversion Services (`angles_converter`)
 
