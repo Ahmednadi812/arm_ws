@@ -8,9 +8,9 @@ This guide separates **automated laptop checks** (which run anytime with no phon
 
 | Check Type | Runs Without Phone? | Command / Location | What It Verifies |
 |---|---|---|---|
-| **Backend `pytest`** | Yes | `.\backend\.venv\Scripts\python.exe -m pytest -v` | Auth (`401`/`503`), command allowlist, idempotency, faults, E-Stop, EN/AR NLU, `/ws/simulator`, `/visualizer`, URDF limits (`20` tests) |
+| **Backend `pytest`** | Yes | `.\backend\.venv\Scripts\python.exe -m pytest -v` | Auth (`401`/`503`), command allowlist (`14` commands incl. `WAKE_UP`/`PICK_OBJECT`/`PLACE_OBJECT`/`SLEEP`), idempotency, faults, E-Stop/reset, bridge client/gate, timeout stop, EN/AR NLU, `/app`, `/ws/simulator`, `/visualizer`, URDF limits (`57` tests) |
 | **Flutter Static Analysis** | Yes | `flutter analyze --suppress-analytics` | Zero Dart lints or type errors across `lib/`, `test/`, and `integration_test/` |
-| **Flutter Unit & Widget Tests** | Yes | `flutter test -r expanded --suppress-analytics` | API client, interpreter, controller lifecycle, mocked WebView/speech flows (`15` tests) |
+| **Flutter Unit & Widget Tests** | Yes | `flutter test -r expanded --suppress-analytics` | API client, interpreter, controller lifecycle, hardware/simulation mode UI, mocked WebView/speech flows (`18` tests) |
 | **Android Debug APK Build** | Yes | `flutter build apk --debug --suppress-analytics` | Compiles `flutter_app/build/app/outputs/flutter-apk/app-debug.apk` cleanly on `C:` |
 | **Live `uvicorn` + WebSocket Check** | Yes | Start `uvicorn` + browser `/visualizer` | Real HTTP server, offline Three.js assets, authenticated WebSocket updates |
 | **Real Android Phone Voice & 3D Test** | **No** (Needs physical phone) | App on Xiaomi / Android handset + USB or LAN | Real microphone (`RECORD_AUDIO`), Google Speech `ar_EG` / `en_US`, hardware WebView WebGL, real Wi-Fi firewall |
@@ -19,14 +19,14 @@ This guide separates **automated laptop checks** (which run anytime with no phon
 
 ## 2. Daily Commands Reference (Windows PowerShell)
 
-### Run All Backend & Simulator Tests (`20` tests)
+### Run All Backend & Simulator Tests (`57` tests)
 ```powershell
 Set-Location voice_robot_arm
 .\backend\.venv\Scripts\python.exe -m pytest -v
 ```
-Expected result: `20 passed` (note: two harmless third-party deprecation warnings from FastAPI/Starlette may print).
+Expected result: `57 passed` (note: a harmless third-party deprecation warning from Starlette/FastAPI TestClient may print).
 
-### Run Flutter Analysis & Automated Unit/Widget Tests (`15` tests)
+### Run Flutter Analysis & Automated Unit/Widget Tests (`18` tests)
 ```powershell
 Set-Location voice_robot_arm\flutter_app
 flutter analyze --suppress-analytics
@@ -106,7 +106,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/simulator/reset -Heade
 | Phone says `BACKEND_UNREACHABLE` over Wi-Fi | `uvicorn` started on `127.0.0.1` instead of `0.0.0.0`, Windows Firewall blocking TCP `8000` (`Public` Wi-Fi), or wrong laptop IP | Run `ipconfig`, `Get-NetConnectionProfile`, and open `http://<LAN-IP>:8000/health` in the phone browser | Switch Wi-Fi profile to **Private**, allow TCP port `8000` in Windows Firewall, start `uvicorn --host 0.0.0.0 --port 8000`, or use USB `adb reverse tcp:8000 tcp:8000`. |
 | `Sim Stream` stays `Reconnecting...` or `Disconnected` | `uvicorn` stopped, Wi-Fi dropped, or token invalid for `/ws/simulator` | Check PowerShell terminal for `/ws/simulator` errors and tap **Reconnect** on the **3D Simulation** tab | Verify `uvicorn` is running, verify token matches `.env`, and tap **Reconnect**. |
 | Empty or black 3D viewer in Android app (`Embedded 3D Viewer Failed to Load`) | Wrong URL/port in Settings, backend unreachable from phone, WebView HTTP blocked in a release APK, or WebView crashed | Check error message displayed on the dark card (e.g., `ERR_CONNECTION_REFUSED`, `ERR_CLEARTEXT_NOT_PERMITTED`, or `HTTP 4xx`) and run `adb logcat` (`chromium:W`) | Fix IP/port/firewall so `http://<IP>:8000/visualizer?embedded=1` loads cleanly; use **debug** APK for LAN HTTP or HTTPS for release builds. |
-| `409 EMERGENCY_STOP_ACTIVE` rejects all moves | You pressed **EMERGENCY STOP** or sent `STOP`, latching software E-Stop | `GET /robot/status` shows `emergency_stopped: true` | Tap **Reset Simulator E-Stop** in the app (calls `POST /simulator/reset`). |
+| `409 EMERGENCY_STOP_ACTIVE` rejects all moves | You pressed **EMERGENCY STOP** or sent `STOP`, latching E-Stop | `GET /robot/status` shows `emergency_stopped: true` | Tap **Reset Simulator E-Stop** / **Reset Robot E-Stop** (calls `POST /robot/estop/reset` while keeping pose), or use **Reset Simulator** on the 3D tab (`POST /simulator/reset`). |
 | `INSTALL_FAILED_USER_RESTRICTED` on Xiaomi phone | Screen locked, **Install via USB** off in Developer Options, or 10-second prompt dismissed | `adb install` fails with `Install canceled by user` | Unlock phone, turn on **Developer options → Install via USB**, keep watching screen, and tap **Install / Allow** when prompted. |
 | `flutter doctor` / Gradle warns or `D:` nearly full | Build files accidentally placed on `D:` (`2.96 GB` free) | `Get-PSDrive C, D` | Keep all workspace builds inside `voice_robot_arm`; never move files to `D:`. |
 | Microphone says unsupported or offline Arabic fails | Android offline pack for `ar_EG` not installed on handset | Turn off `Prefer offline recognition` and retry with internet on | Disable **Prefer offline recognition**, check internet, or type in the manual fallback field below the transcript box. |

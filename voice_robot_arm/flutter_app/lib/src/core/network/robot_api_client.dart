@@ -9,10 +9,12 @@ import 'package:voice_robot_arm/src/features/voice_control/domain/command_models
 class RobotApiClient {
   final http.Client _httpClient;
   final Duration timeout;
+  final Duration commandTimeout;
 
   RobotApiClient({
     http.Client? httpClient,
     this.timeout = BackendDefaults.requestTimeout,
+    this.commandTimeout = BackendDefaults.commandExecutionTimeout,
   }) : _httpClient = httpClient ?? http.Client();
 
   Uri _buildUri(String baseUrl, String path) {
@@ -116,6 +118,7 @@ class RobotApiClient {
           'source': source,
         }),
       ),
+      requestTimeout: commandTimeout,
     );
     return CommandRecord.fromJson(json);
   }
@@ -138,6 +141,16 @@ class RobotApiClient {
     return StopResult.fromJson(json);
   }
 
+  Future<RobotStatus> clearEmergencyStop(BackendConnectionConfig config) async {
+    final json = await _sendJson(
+      () => _httpClient.post(
+        _buildUri(config.baseUrl, '/robot/estop/reset'),
+        headers: _headers(config.apiToken),
+      ),
+    );
+    return RobotStatus.fromJson(json);
+  }
+
   Future<RobotStatus> resetSimulator(BackendConnectionConfig config) async {
     final json = await _sendJson(
       () => _httpClient.post(
@@ -149,11 +162,12 @@ class RobotApiClient {
   }
 
   Future<Map<String, dynamic>> _sendJson(
-    Future<http.Response> Function() request,
-  ) async {
+    Future<http.Response> Function() request, {
+    Duration? requestTimeout,
+  }) async {
     late final http.Response response;
     try {
-      response = await request().timeout(timeout);
+      response = await request().timeout(requestTimeout ?? timeout);
     } on TimeoutException {
       throw const ApiException(
         errorCode: 'BACKEND_TIMEOUT',
@@ -188,13 +202,22 @@ class RobotApiClient {
       return decoded;
     }
 
-    final errorCode = (decoded['error_code'] as String?) ?? 'HTTP_${response.statusCode}';
-    final message = (decoded['message'] as String?) ??
-        'Backend returned error status ${response.statusCode}.';
+    final errorCode = (decoded['error_code'] as String?) ??
+        (decoded['code'] as String?) ??
+        'HTTP_${response.statusCode}';
+    final rawMessage = decoded['message'] ?? decoded['detail'];
+    final message = (rawMessage is String && rawMessage.trim().isNotEmpty)
+        ? rawMessage
+        : 'Backend returned error status ${response.statusCode}.';
+    final rawDetails = decoded['details'];
+    final details = rawDetails is Map<String, dynamic>
+        ? rawDetails
+        : const <String, dynamic>{};
     throw ApiException(
       statusCode: response.statusCode,
       errorCode: errorCode,
       message: message,
+      details: details,
     );
   }
 }

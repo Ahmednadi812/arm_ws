@@ -48,13 +48,17 @@ class EmergencyStopBar extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
-            if (isSimulated && emergencyStopped) ...[
+            if (emergencyStopped) ...[
               const SizedBox(height: AppSpacing.xs),
               OutlinedButton.icon(
                 key: const Key('reset_sim_estop_button'),
                 onPressed: onResetSimulatorEstop,
                 icon: const Icon(Icons.restart_alt),
-                label: Text(strings.resetSimEstop),
+                label: Text(
+                  isSimulated
+                      ? strings.resetSimEstop
+                      : strings.resetHardwareEstop,
+                ),
               ),
             ],
           ],

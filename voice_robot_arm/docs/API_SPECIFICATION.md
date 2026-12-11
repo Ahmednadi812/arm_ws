@@ -178,12 +178,16 @@ Immediately triggers adapter stop, preempts any in-flight simulated command, and
 }
 ```
 
+### `POST /robot/estop/reset` (Authenticated)
+Clears a latched emergency stop across either `SIMULATION` or `HARDWARE` modes and returns fresh `RobotStatusResponse` telemetry **without resetting joint angles**. On the unconfigured external stub, returns `501 ESTOP_RESET_UNSUPPORTED`.
+
 ### `WS /ws/simulator` (Authenticated Real-Time State Stream)
-Streams live simulator state updates (`type: "state_snapshot"`, `data: RobotStatusResponse`) on connect and whenever simulator state changes, plus 15s `heartbeat` frames and `ping` → `pong` keepalives.
+Streams live simulator or hardware-bridge status updates (`type: "state_snapshot"`, `data: RobotStatusResponse`) on connect and whenever state changes, plus 15s `heartbeat` frames and `ping` → `pong` keepalives.
 Authentication uses `Authorization: Bearer <API_AUTH_TOKEN>` (or `Sec-WebSocket-Protocol: bearer, <token>` for browser clients). Unauthenticated connections are closed with `1008` policy violation.
 
-### `GET /visualizer` & `/static/sim_viewer/*`
-Serves the locally bundled Three.js 3D viewer (`three.min.js`, `OrbitControls.js`, `index.html`). Embedded Android views load `/visualizer?embedded=1` and receive authenticated state updates pushed from Flutter; no commands can be issued from the viewer HTML.
+### `GET /visualizer`, `GET /app` & `/static/sim_viewer/*`
+- `GET /visualizer` serves the locally bundled Three.js 3D viewer (`three.min.js`, `OrbitControls.js`, `index.html`). Embedded Android views load `/visualizer?embedded=1` and receive authenticated state updates pushed from Flutter; no commands can be issued from the viewer HTML.
+- `GET /app` serves the static Web Control & Voice Center HTML (`static/control_app/index.html`) supporting English/Arabic text/WebSpeech, MoveIt Tasks (`WAKE_UP`, `PICK_OBJECT`, `PLACE_OBJECT`, `SLEEP`), manual directional buttons, E-Stop/Reset, and embedded `/visualizer?embedded=1`. Bearer auth is required before connecting to `/ws/simulator` or calling `/robot/*`, `/command*`, or `/stop`.
 
 ### Simulator-Only Control Endpoints (Mounted ONLY when `ROBOT_ADAPTER_MODE=simulator`)
 - `GET /simulator/state` — inspect simulator state.
@@ -213,8 +217,12 @@ All errors return structured JSON:
 | `404` | `COMMAND_NOT_FOUND` / `SIMULATOR_DISABLED` | Unknown command ID or simulator route unavailable |
 | `409` | `EMERGENCY_STOP_ACTIVE` / `ROBOT_BUSY` / `IDEMPOTENCY_CONFLICT` | E-Stop latched, command in progress, or conflicting `request_id` reuse |
 | `422` | `UNKNOWN_COMMAND` / `DISALLOWED_PARAMETERS` / `MALFORMED_REQUEST` | Command outside allowlist, disallowed parameters, or invalid JSON schema |
-| `503` | `ROBOT_DISCONNECTED` / `HARDWARE_ADAPTER_NOT_CONFIGURED` / `AUTH_NOT_CONFIGURED` | Simulated disconnect, external stub active, or missing server auth token |
-| `504` | `COMMAND_TIMEOUT` | Command exceeded `COMMAND_TIMEOUT_SECONDS` |
+| `501` | `ESTOP_RESET_UNSUPPORTED` | Active adapter cannot clear latched E-Stop remotely |
+| `502` | `BRIDGE_AUTH_FAILED` / `BRIDGE_ERROR` | ROS 2 bridge rejected `EXTERNAL_ROBOT_TOKEN` or returned an unexpected error |
+| `503` | `ROBOT_DISCONNECTED` / `HARDWARE_ADAPTER_NOT_CONFIGURED` / `AUTH_NOT_CONFIGURED` | Simulated/bridge disconnect, hardware gate incomplete (`ENABLE_HARDWARE_MODE` / URL / `EXTERNAL_ROBOT_TOKEN`), or missing server auth token |
+| `504` | `COMMAND_TIMEOUT` / `BRIDGE_TIMEOUT` | Command exceeded `COMMAND_TIMEOUT_SECONDS` (or `HARDWARE_COMMAND_TIMEOUT_SECONDS` = `20s` default / `60s` in `run_voice_app.sh`; Flutter `/command` timeout is `65s`); includes `details.stop_confirmed` & `details.stop_message` |
+
+See [BRIDGE_API.md](BRIDGE_API.md) for the downstream ROS 2 HTTP bridge contract used by `ExternalRobotAdapter`.
 
 ---
 

@@ -53,6 +53,16 @@
       color: #fecaca;
       font-weight: 700;
     }
+    .badge-hw {
+      border-color: #10b981;
+      color: #a7f3d0;
+      font-weight: 700;
+    }
+    .badge-warn {
+      border-color: #f97316;
+      color: #fed7aa;
+      font-weight: 700;
+    }
     .controls {
       position: absolute;
       bottom: 12px;
@@ -326,9 +336,30 @@
           if (gripperEl) gripperEl.textContent = state.gripper_state || 'UNKNOWN';
 
           if (modeBadge) {
+            const isSim = state.is_simulated !== false &&
+              state.execution_mode !== 'HARDWARE' &&
+              state.execution_mode !== 'HARDWARE_UNCONFIGURED';
             if (state.emergency_stopped) {
               modeBadge.className = 'badge badge-estop';
-              modeBadge.textContent = 'SIMULATION E-STOP ACTIVE (Software Latch)';
+              modeBadge.textContent = isSim
+                ? 'SIMULATION E-STOP ACTIVE (Software Latch)'
+                : (state.physical_estop_verified
+                    ? 'HARDWARE E-STOP ACTIVE'
+                    : 'HARDWARE E-STOP ACTIVE (Software Latch \u2014 Verify Physical Switch)');
+            } else if (state.execution_mode === 'HARDWARE_UNCONFIGURED') {
+              modeBadge.className = 'badge badge-estop';
+              modeBadge.textContent = 'HARDWARE ADAPTER UNCONFIGURED \u2022 Pending ROS 2 Bridge';
+            } else if (!isSim) {
+              if (!state.connected || !state.hardware_connected) {
+                modeBadge.className = 'badge badge-estop';
+                modeBadge.textContent = 'HARDWARE MODE \u2022 BRIDGE / SERIAL DISCONNECTED';
+              } else if (!state.physical_estop_verified) {
+                modeBadge.className = 'badge badge-warn';
+                modeBadge.textContent = 'HARDWARE TELEMETRY \u2022 Physical E-Stop Unverified (URDF View)';
+              } else {
+                modeBadge.className = 'badge badge-hw';
+                modeBadge.textContent = 'HARDWARE TELEMETRY LIVE \u2022 Verified 5-DOF URDF View';
+              }
             } else {
               modeBadge.className = 'badge badge-sim';
               modeBadge.textContent = 'SIMULATION MODE \u2022 5-DOF URDF Kinematic Model (Provisional Geometry)';

@@ -3,17 +3,44 @@
 import asyncio
 import hmac
 import logging
-import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
-from app.adapters.base import RobotAdapter
+from app.adapters.base import RobotAdapter, RobotAdapterError
 from app.adapters.simulator_adapter import SimulatorRobotAdapter
 from app.config import Settings
+from app.models.commands import GripperState, RobotMotionState, RobotStatusResponse
 
 
 logger = logging.getLogger("voice_robot_arm")
 router = APIRouter(tags=["WebSocket"])
+
+EXTERNAL_WS_POLL_INTERVAL_SECONDS = 0.5
+WS_HEARTBEAT_INTERVAL_SECONDS = 15.0
+
+
+async def _safe_adapter_status(adapter: RobotAdapter) -> RobotStatusResponse:
+    """Fetch status cleanly, converting transient bridge disconnects into status frames."""
+    try:
+        return await adapter.get_status()
+    except RobotAdapterError as exc:
+        return RobotStatusResponse(
+            execution_mode=adapter.execution_mode,
+            is_simulated=adapter.is_simulated,
+            hardware_connected=False,
+            adapter_name=adapter.adapter_name,
+            connected=False,
+            motion_state=RobotMotionState.DISCONNECTED,
+            gripper_state=GripperState.UNKNOWN,
+            emergency_stopped=False,
+            physical_estop_verified=False,
+            warnings=[exc.message],
+        )
+
+
+def _status_fingerprint(status_model: RobotStatusResponse) -> dict:
+    """Return a comparable snapshot dict ignoring the moving timestamp field."""
+    return status_model.model_dump(mode="json", exclude={"timestamp"})
 
 
 def _extract_ws_token(websocket: WebSocket) -> tuple[str | None, str | None]:
@@ -32,23 +59,6 @@ def _extract_ws_token(websocket: WebSocket) -> tuple[str | None, str | None]:
             if p.startswith("bearer."):
                 return p[7:], p
     return None, None
-
-
-def _status_signature(payload: dict) -> tuple:
-    joints = tuple(
-        (j.get("name"), round(float(j.get("position_rad", 0.0)), 4))
-        for j in (payload.get("joint_states") or [])
-    )
-    return (
-        payload.get("connected"),
-        payload.get("hardware_connected"),
-        payload.get("motion_state"),
-        payload.get("gripper_state"),
-        payload.get("emergency_stopped"),
-        payload.get("active_command_id"),
-        payload.get("last_command"),
-        joints,
-    )
 
 
 @router.websocket("/ws/simulator")
@@ -78,42 +88,51 @@ async def simulator_state_stream(websocket: WebSocket) -> None:
     await websocket.accept(subprotocol=accepted_subprotocol)
     logger.info("WebSocket client connected to /ws/simulator")
 
-    initial_status = await adapter.get_status()
-    initial_payload = initial_status.model_dump(mode="json")
-    await websocket.send_json({"type": "state_snapshot", "data": initial_payload})
+    initial_status = await _safe_adapter_status(adapter)
+    last_fingerprint = _status_fingerprint(initial_status)
+    await websocket.send_json(
+        {"type": "state_snapshot", "data": initial_status.model_dump(mode="json")}
+    )
 
     queue: asyncio.Queue[dict] | None = None
     if isinstance(adapter, SimulatorRobotAdapter):
         queue = adapter.simulator.subscribe()
 
     async def _forward_updates() -> None:
+        nonlocal last_fingerprint
         if queue is None:
-            last_sig = _status_signature(initial_payload)
-            last_heartbeat = time.monotonic()
+            loop = asyncio.get_running_loop()
+            last_heartbeat = loop.time()
+            poll_interval = getattr(
+                websocket.app.state,
+                "ws_external_poll_interval_seconds",
+                EXTERNAL_WS_POLL_INTERVAL_SECONDS,
+            )
             while True:
-                await asyncio.sleep(0.5)
-                try:
-                    current = await adapter.get_status()
-                    payload = current.model_dump(mode="json")
-                    sig = _status_signature(payload)
-                    if sig != last_sig:
-                        last_sig = sig
-                        await websocket.send_json(
-                            {"type": "state_snapshot", "data": payload}
-                        )
-                        last_heartbeat = time.monotonic()
-                        continue
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug("External WS status poll skipped: %s", type(exc).__name__)
-                if time.monotonic() - last_heartbeat >= 15.0:
+                await asyncio.sleep(poll_interval)
+                current_status = await _safe_adapter_status(adapter)
+                current_fingerprint = _status_fingerprint(current_status)
+                if current_fingerprint != last_fingerprint:
+                    last_fingerprint = current_fingerprint
+                    last_heartbeat = loop.time()
+                    await websocket.send_json(
+                        {
+                            "type": "state_snapshot",
+                            "data": current_status.model_dump(mode="json"),
+                        }
+                    )
+                elif (loop.time() - last_heartbeat) >= WS_HEARTBEAT_INTERVAL_SECONDS:
+                    last_heartbeat = loop.time()
                     await websocket.send_json({"type": "heartbeat"})
-                    last_heartbeat = time.monotonic()
-        while True:
-            try:
-                event = await asyncio.wait_for(queue.get(), timeout=15.0)
-                await websocket.send_json(event)
-            except asyncio.TimeoutError:
-                await websocket.send_json({"type": "heartbeat"})
+        else:
+            while True:
+                try:
+                    event = await asyncio.wait_for(
+                        queue.get(), timeout=WS_HEARTBEAT_INTERVAL_SECONDS
+                    )
+                    await websocket.send_json(event)
+                except asyncio.TimeoutError:
+                    await websocket.send_json({"type": "heartbeat"})
 
     async def _receive_client() -> None:
         while True:

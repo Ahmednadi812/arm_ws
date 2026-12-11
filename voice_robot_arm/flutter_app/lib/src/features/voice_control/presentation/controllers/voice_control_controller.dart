@@ -481,10 +481,27 @@ class VoiceControlController extends Notifier<VoiceControlState> {
     }
   }
 
-  Future<void> resetSimulatorEstop() async {
+  Future<void> clearEmergencyStop() async {
     try {
-      await _api.resetSimulator(_connectionConfig);
+      final freshStatus = await _api.clearEmergencyStop(_connectionConfig);
       state = state.copyWith(
+        robotStatus: freshStatus,
+        clearPipelineError: true,
+        connectionLostDuringExecution: false,
+      );
+      await refreshBackendStatus();
+    } on ApiException catch (e) {
+      state = state.copyWith(pipelineErrorMessage: _friendlyApiError(e));
+    }
+  }
+
+  Future<void> resetSimulatorEstop() => clearEmergencyStop();
+
+  Future<void> resetFullSimulator() async {
+    try {
+      final freshStatus = await _api.resetSimulator(_connectionConfig);
+      state = state.copyWith(
+        robotStatus: freshStatus,
         clearPipelineError: true,
         connectionLostDuringExecution: false,
       );
@@ -702,17 +719,52 @@ class VoiceControlController extends Notifier<VoiceControlState> {
             : 'Simulator/robot is currently disconnected.';
       case 'EMERGENCY_STOP_ACTIVE':
         return isAr
-            ? 'الإيقاف الطارئ مُفعّل. أعد ضبط المحاكي قبل إرسال أوامر حركة جديدة.'
-            : 'Emergency stop is active. Reset the simulator E-Stop before sending motion commands.';
+            ? (state.isSimulated
+                ? 'الإيقاف الطارئ مُفعّل. أعد ضبط المحاكي قبل إرسال أوامر حركة جديدة.'
+                : 'الإيقاف الطارئ مُفعّل على الروبوت. تأكد من فك مفتاح الطوارئ الفعلي ثم اضغط إلغاء الإيقاف الطارئ.')
+            : (state.isSimulated
+                ? 'Emergency stop is active. Reset E-Stop before sending motion commands.'
+                : 'Emergency stop is active on the robot. Release any physical E-stop switch, then tap Reset Robot E-Stop.');
+      case 'ESTOP_RESET_UNSUPPORTED':
+        return isAr
+            ? 'لا يمكن إلغاء الإيقاف الطارئ من التطبيق في هذا الوضع؛ يجب فكه من جهة الروبوت.'
+            : 'E-Stop cannot be cleared remotely in this mode. Clear it on the robot side and refresh.';
+      case 'HARDWARE_ADAPTER_NOT_CONFIGURED':
+        return isAr
+            ? 'وضع الأجهزة الحقيقية غير مُعد بالكامل بعد (${e.message}).'
+            : 'Hardware mode is not fully configured (${e.message}).';
+      case 'BRIDGE_AUTH_FAILED':
+        return isAr
+            ? 'فشلت مصادقة الخادم مع جسر ROS 2. راجع إعدادات رمز الجسر.'
+            : 'Backend credentials were rejected by the ROS 2 bridge. Check bridge token settings.';
+      case 'ROBOT_BUSY':
+        return isAr
+            ? 'الروبوت ينفذ أمراً آخر حالياً. انتظر انتهاء الحركة قبل إرسال أمر جديد.'
+            : 'Robot is busy executing another command. Wait for motion to complete.';
       case 'UNKNOWN_COMMAND':
       case 'DISALLOWED_PARAMETERS':
         return isAr
             ? 'رفض الخادم الأمر لعدم مطابقته لقواعد السماح الأمنية (${e.message}).'
             : 'Backend validation rejected this command (${e.message}).';
       case 'COMMAND_TIMEOUT':
+      case 'BRIDGE_TIMEOUT':
+        if (e.stopConfirmed == true) {
+          return isAr
+              ? 'انتهت مهلة تنفيذ الأمر؛ وتم تأكيد إرسال أمر التوقف. تحقق من حالة الروبوت قبل المحاولة.'
+              : 'Command timed out; a stop request was confirmed. Check robot status before retrying.';
+        }
+        if (e.stopConfirmed == false) {
+          return isAr
+              ? 'انتهت مهلة تنفيذ الأمر ولم يتأكد توقف الحركة! افحص الروبوت أو المحاكي فوراً.'
+              : 'Command timed out and stop confirmation failed! Inspect the robot/simulator immediately.';
+        }
         return isAr
-            ? 'انتهت مهلة تنفيذ الأمر على المحاكي.'
-            : 'Command execution timed out on the simulator.';
+            ? (state.isSimulated
+                ? 'انتهت مهلة تنفيذ الأمر على المحاكي.'
+                : 'انتهت مهلة تنفيذ الأمر على الروبوت.')
+            : (state.isSimulated
+                ? 'Command execution timed out on the simulator.'
+                : 'Command execution timed out on the robot.');
       default:
         return e.message;
     }

@@ -130,4 +130,94 @@ void main() {
     expect(parsedStatus.jointStates.first.positionRad, 0.35);
     expect(parsedStatus.toJson()['joint_states'], hasLength(1));
   });
+
+  test('RobotApiClient handles clearEmergencyStop, timeout details, and code/detail fallback', () async {
+    final mockHttp = MockClient((request) async {
+      final headers = {'content-type': 'application/json; charset=utf-8'};
+      if (request.url.path == '/robot/estop/reset') {
+        expect(request.headers['Authorization'], 'Bearer secret-token-123');
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'execution_mode': 'HARDWARE',
+              'is_simulated': false,
+              'hardware_connected': true,
+              'adapter_name': 'external_ros2_bridge',
+              'connected': true,
+              'motion_state': 'IDLE',
+              'gripper_state': 'OPEN',
+              'emergency_stopped': false,
+              'physical_estop_verified': true,
+              'joint_states': [],
+            }),
+          ),
+          200,
+          headers: headers,
+        );
+      }
+      if (request.url.path == '/command') {
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'error_code': 'COMMAND_TIMEOUT',
+              'message': 'Command timed out.',
+              'details': {
+                'stop_confirmed': true,
+                'stop_message': 'Stop latched.',
+              },
+            }),
+          ),
+          504,
+          headers: headers,
+        );
+      }
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'code': 'EMERGENCY_STOP_ACTIVE',
+            'detail': 'Physical E-stop still pressed.',
+          }),
+        ),
+        423,
+        headers: headers,
+      );
+    });
+
+    final client = RobotApiClient(httpClient: mockHttp);
+    final cleared = await client.clearEmergencyStop(config);
+    expect(cleared.executionMode, ExecutionMode.hardware);
+    expect(cleared.isSimulated, isFalse);
+    expect(cleared.emergencyStopped, isFalse);
+
+    expect(
+      () => client.sendCommand(
+        config: config,
+        command: 'MOVE_LEFT',
+        language: 'en',
+        source: 'voice',
+        requestId: 'req_timeout',
+      ),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 504)
+            .having((e) => e.errorCode, 'errorCode', 'COMMAND_TIMEOUT')
+            .having((e) => e.stopConfirmed, 'stopConfirmed', isTrue),
+      ),
+    );
+
+    expect(
+      client.commandTimeout,
+      greaterThanOrEqualTo(const Duration(seconds: 60)),
+    );
+
+    expect(
+      () => client.getRobotStatus(config),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 423)
+            .having((e) => e.errorCode, 'errorCode', 'EMERGENCY_STOP_ACTIVE')
+            .having((e) => e.message, 'message', 'Physical E-stop still pressed.'),
+      ),
+    );
+  });
 }

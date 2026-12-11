@@ -405,12 +405,24 @@ class ApiException implements Exception {
   final int? statusCode;
   final String errorCode;
   final String message;
+  final Map<String, dynamic> details;
 
   const ApiException({
     this.statusCode,
     required this.errorCode,
     required this.message,
+    this.details = const <String, dynamic>{},
   });
+
+  bool? get stopConfirmed {
+    final raw = details['stop_confirmed'];
+    return raw is bool ? raw : null;
+  }
+
+  String? get stopMessage {
+    final raw = details['stop_message'];
+    return raw is String ? raw : null;
+  }
 
   @override
   String toString() => 'ApiException($errorCode, status=$statusCode): $message';

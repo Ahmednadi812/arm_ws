@@ -31,7 +31,21 @@ This document is prepared for **Ahmed** (the robotics, ROS 2, MoveIt 2, `ros2_co
    - `arm_moveit/config/kinematics.yaml` uses `kdl_kinematics_plugin/KDLKinematicsPlugin` with `position_only_ik: True`.
    - `arm_moveit/config/joint_limits.yaml` downscales `default_velocity_scaling_factor: 0.1` and `default_acceleration_scaling_factor: 0.1`.
 
-### Verified Gaps & Discrepancies Requiring Ahmed's Fix
+### Post-Merge Delivery Update (`feat/ros2-hardware-voice-integration`, `4d7ab13`..`97a9b69`)
+
+Ahmed has since delivered the major ROS 2 & firmware components in `arm_ws`:
+- **`LICENSE`** added at repository root (`MIT License`, Copyright 2026 Ahmed Nadi).
+- **`src/arm_controller/src/arm_interface.cpp` & `arm_controller.xml`** implemented (`hardware_interface::SystemInterface` + `libserial` at `115200` baud sending `bXXX,sXXX,eXXX,gXXX,`; open-loop `read()` copies `position_commands_` to `position_states_`; controller `update_rate` raised to `100 Hz`).
+- **`src/arm_firmware/firmware/robot_control/robot_control.ino`** implemented (Arduino `Servo` pins `8, 9, 10, 11` at `115200` baud) along with `arm_msgs`, `arm_moveit/config/moveit.rviz`, and `src/arm_bringup/` (`simulated_robot.launch.py`, `real_robot.launch.py`).
+- **`src/arm_remote/` (`task_server.cpp` + `ros2_voice_bridge.py` + `alexa_interface.py`)** implemented, providing Tasks `0`–`3` (`WAKE_UP`, `PICK_OBJECT`, `SLEEP`, `PLACE_OBJECT`) and an authenticated HTTP bridge on port `8100` matching [BRIDGE_API.md](BRIDGE_API.md), plus `run_voice_app.sh` and `/app` Web Control Center.
+- **Remaining Ubuntu / Hardware Verification Items:**
+  1. Confirm in Gazebo / real ROS 2 runtime whether `arm_moveit/config/moveit_controllers.yaml` (`joints: [joint_4, joint_5]`) works cleanly alongside `arm_controllers.yaml` (`joints: [joint_4]`) when `/task_server` plans `gripper` trajectories (noting `ros2_voice_bridge.py` also includes a direct `["joint_4"]` `/gripper_controller` fallback).
+  2. Keep hardware power supervision + independent physical E-Stop power cutoff mandatory (`ros2_voice_bridge.py` honestly reports `physical_estop_verified: false` and `armInterface::read()` is open-loop).
+  3. Match `EXTERNAL_ROBOT_TIMEOUT_SECONDS=60.0` / `HARDWARE_COMMAND_TIMEOUT_SECONDS=60.0` (used in `run_voice_app.sh` and `ros2_voice_bridge.py`'s 55s MoveIt wait) with Flutter's `BackendDefaults.commandExecutionTimeout` (`65s`).
+
+---
+
+### Initial Baseline Gaps Previously Audited (`b1b1077`, Before `feat/ros2-hardware-voice-integration`)
 
 1. **`joint_5` Controller & Config Inconsistencies:**
    - `moveit_controllers.yaml` lists **`joints: [joint_4, joint_5]`** under `gripper_controller`.
@@ -112,18 +126,19 @@ Before wiring motors to ROS 2, Ahmed must demonstrate in ROS 2 simulation / mock
 
 ## 6.4 Future Hardware Integration Contract (With FastAPI `RobotAdapter`)
 
-Our backend (`backend/app/adapters/base.py` and `external_stub_adapter.py`) isolates all execution behind `RobotAdapter`:
+Our backend (`backend/app/adapters/base.py`, `external_stub_adapter.py`, and `external_adapter.py`) isolates all execution behind `RobotAdapter`:
 - `health_check()` → adapter name, `execution_mode`, `connected`
 - `get_status()` → `RobotStatusResponse`
 - `send_command(command_id, ValidatedCommand)` → `CommandRecord`
 - `stop(reason, request_id)` → `StopResponse`
+- `clear_estop()` → `RobotStatusResponse` (mapped to `POST /robot/estop/reset`)
 - `get_command_result(command_id)` → `CommandRecord | None`
 
-### Recommended Bridge Architecture (Wait for Mutual Sign-Off Before Building)
+### Bridge Contract Ready for Ahmed's Server (`docs/BRIDGE_API.md`)
 
-Rather than forcing Windows FastAPI to talk raw ROS 2 DDS over Wi-Fi (fragile across subnets/firewalls and unsupported natively here), run an **authenticated Robot Bridge service** on Ahmed's ROS 2 host:
-- FastAPI (`ExternalRobotAdapter`, future replacement for `ExternalRobotStubAdapter`) calls Ahmed's authenticated HTTP/WebSocket bridge over local trusted LAN/TLS.
-- Inside Ahmed's ROS 2 computer, a verified ROS 2 node inside that bridge translates approved high-level commands into verified MoveIt 2 / `ros2_control` goals.
+Rather than forcing Windows FastAPI to talk raw ROS 2 DDS over Wi-Fi (fragile across subnets/firewalls and unsupported natively here), `backend/app/adapters/external_adapter.py` implements an authenticated HTTP client against the ROS 2 Robot Bridge contract documented in [BRIDGE_API.md](BRIDGE_API.md):
+- FastAPI (`ExternalRobotAdapter`) calls Ahmed's authenticated HTTP bridge (`/health`, `/status`, `/command`, `/stop`, `/estop/reset`, `/commands/{id}`) over local trusted LAN/TLS using `EXTERNAL_ROBOT_TOKEN`.
+- Inside Ahmed's ROS 2 computer, Ahmed implements that bridge server wrapping verified MoveIt 2 / `ros2_control` goals. If Ahmed's existing ROS 2 bridge uses slightly different paths or payloads, share the exact contract so Bassam can re-point `ExternalRobotAdapter`.
 
 ### Contract Capabilities Ahmed's Bridge Must Support (No ROS Names Assumed)
 
@@ -144,6 +159,6 @@ Rather than forcing Windows FastAPI to talk raw ROS 2 DDS over Wi-Fi (fragile ac
 4. **Stage 4 — Hardware Interface Link (Motors Unpowered / Safe Bench):** Load `armInterface` and confirm serial handshake without enabling actuator power.
 5. **Stage 5 — Read-Only Hardware Telemetry:** Manually move/verify sensors or confirm Arduino state echo reads cleanly into ROS 2 without motion commands.
 6. **Stage 6 — Low-Risk Single-Axis Motion Under Direct Supervision:** Test small 5°–10° movements on one joint at low velocity (`0.1`) with physical E-Stop in hand.
-7. **Stage 7 — FastAPI Adapter Integration:** Implement `ExternalRobotAdapter` against Ahmed's authenticated ROS 2 bridge and test via PowerShell/pytest first (mobile app off).
+7. **Stage 7 — FastAPI Bridge Verification (Mock-Verified, Ready for Real Server):** Connect Bassam's gated `ExternalRobotAdapter` to Ahmed's authenticated ROS 2 bridge matching [BRIDGE_API.md](BRIDGE_API.md) and test via PowerShell/pytest first (mobile app off).
 8. **Stage 8 — Android App Integration (Simulation Mode Verification First):** Test Settings, command confirmation gate, E-Stop propagation, and live 3D joint feedback from real hardware telemetry.
 9. **Stage 9 — Full End-to-End Supervised System Test:** Run bilingual voice → confirm → physical motion → WebSocket telemetry → E-Stop under full supervision.

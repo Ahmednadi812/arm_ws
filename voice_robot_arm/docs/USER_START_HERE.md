@@ -94,7 +94,7 @@ Even in simulation, the backend protects all control, interpretation, validation
 
 1. On the laptop, `backend/app/config.py` reads `API_AUTH_TOKEN` into a Pydantic `SecretStr` field (`api_auth_token`).
 2. `backend/app/api/dependencies.py` (`require_api_auth`) and `backend/app/api/routes/ws.py` (`simulator_state_stream`) check every protected HTTP request (`Authorization: Bearer <token>`) and WebSocket handshake using constant-time comparison (`hmac.compare_digest`).
-3. **Fail-closed safety:** If `API_AUTH_TOKEN` is empty or missing in `.env`, the backend refuses protected REST requests with `503 AUTH_NOT_CONFIGURED` and closes `/ws/simulator` with WebSocket close code `1008` (`AUTH_NOT_CONFIGURED`). Only `GET /health`, `GET /visualizer`, and `/static/*` load without a token—and `/visualizer` still requires a token before its WebSocket connects.
+3. **Fail-closed safety:** If `API_AUTH_TOKEN` is empty or missing in `.env`, the backend refuses protected REST requests with `503 AUTH_NOT_CONFIGURED` and closes `/ws/simulator` with WebSocket close code `1008` (`AUTH_NOT_CONFIGURED`). Only `GET /health`, `GET /visualizer`, `GET /app`, and `/static/*` load static HTML/JS without a token—and `/visualizer` / `/app` still require a valid Bearer token before WebSocket or command routes succeed.
 4. On the phone, `flutter_app/lib/src/features/voice_control/data/settings_repository.dart` (`SecureSettingsRepository`) saves your URL and token inside Android encrypted storage (`FlutterSecureStorage`, keys `backend_base_url` and `backend_api_token`).
 5. **Log protection:** `backend/app/logging_config.py` (`SensitiveDataFilter`) redacts Bearer tokens so they do not leak into backend logs.
 
@@ -296,13 +296,13 @@ Built APK location:
 5. **3D Visualizer:** `joint_1`, `joint_2`, and `joint_3` smoothly return to upright home (`0.00 rad`). *(Note: `HOME` resets arm joints `joint_1..3` while preserving gripper open/close state; `/simulator/reset` resets everything including gripper `OPEN`.)*
 6. **Pass check:** `joint_1`, `joint_2`, and `joint_3` chips all show `0.0° (0.00 rad)`.
 
-### Case 6 — Emergency Stop & Reset (`POST /stop` + `/simulator/reset`)
+### Case 6 — Emergency Stop & Reset (`POST /stop` + `/robot/estop/reset` vs. `/simulator/reset`)
 
 1. **Trigger:** Tap the big red **EMERGENCY STOP** button at the bottom of any screen.
 2. **App displays:** Software E-Stop message (`Simulated emergency stop engaged...`); **Reset Simulator E-Stop** button appears right below it.
 3. **3D Visualizer:** HUD badge turns red: `SIMULATION E-STOP ACTIVE (Software Latch)`, `State: STOPPED`.
-4. **Reset:** Tap **Reset Simulator E-Stop** (which calls `POST /simulator/reset`).
-5. **Pass check:** HUD badge returns to amber `SIMULATION MODE`, `State: IDLE`, `Gripper: OPEN`, and new commands work again.
+4. **Reset E-Stop Latch:** Tap **Reset Simulator E-Stop** (which calls `POST /robot/estop/reset`) to release the E-Stop latch while preserving your current joint angles—or tap **Reset Simulator** on the **3D Simulation** tab (`POST /simulator/reset`) to zero all joints and reset gripper/faults back to clean home state.
+5. **Pass check:** HUD badge returns to amber `SIMULATION MODE`, `State: IDLE`, and new commands work again.
 
 ### Bonus Safety Test — Wi-Fi Disconnect & Reconnect
 

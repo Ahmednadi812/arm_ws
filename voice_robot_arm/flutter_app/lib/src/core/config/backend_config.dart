@@ -9,6 +9,7 @@ abstract final class BackendDefaults {
   );
 
   static const Duration requestTimeout = Duration(seconds: 8);
+  static const Duration commandExecutionTimeout = Duration(seconds: 65);
 }
 
 class BackendConnectionConfig {

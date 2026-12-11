@@ -512,5 +512,89 @@ void main() {
       expect(state.awaitingConfirmation, isFalse);
       verify(() => speech.cancelListening()).called(1);
     });
+
+    test('uses /robot/estop/reset for clearEmergencyStop and surfaces timeout stop status', () async {
+      when(() => api.clearEmergencyStop(any())).thenAnswer(
+        (_) async => const RobotStatus(
+          executionMode: ExecutionMode.hardware,
+          isSimulated: false,
+          hardwareConnected: true,
+          adapterName: 'external_ros2_bridge',
+          connected: true,
+          motionState: 'IDLE',
+          gripperState: 'OPEN',
+          emergencyStopped: false,
+          physicalEstopVerified: true,
+        ),
+      );
+      when(
+        () => api.interpretTranscript(
+          config: any(named: 'config'),
+          transcript: 'move left',
+          language: 'en',
+        ),
+      ).thenAnswer(
+        (_) async => const InterpretResult(
+          status: InterpretationStatus.valid,
+          transcript: 'move left',
+          normalizedTranscript: 'move left',
+          language: 'en',
+          command: 'MOVE_LEFT',
+          backendValidated: true,
+          explanation: 'Matched',
+          executionMode: ExecutionMode.hardware,
+          isSimulated: false,
+        ),
+      );
+      when(
+        () => api.validateCommand(
+          config: any(named: 'config'),
+          command: 'MOVE_LEFT',
+          language: 'en',
+          source: 'manual',
+        ),
+      ).thenAnswer(
+        (_) async => const ValidationResult(
+          valid: true,
+          command: 'MOVE_LEFT',
+          language: 'en',
+          executionMode: ExecutionMode.hardware,
+          isSimulated: false,
+          message: 'Valid',
+        ),
+      );
+      when(
+        () => api.sendCommand(
+          config: any(named: 'config'),
+          command: 'MOVE_LEFT',
+          language: 'en',
+          source: 'manual',
+          requestId: any(named: 'requestId'),
+        ),
+      ).thenThrow(
+        const ApiException(
+          statusCode: 504,
+          errorCode: 'COMMAND_TIMEOUT',
+          message: 'Timed out.',
+          details: {'stop_confirmed': false},
+        ),
+      );
+
+      final container = createContainer();
+      final controller = container.read(voiceControlProvider.notifier);
+      await controller.initializeApp();
+
+      controller.setLanguage(AppLanguage.en);
+      await controller.submitManualTranscript('move left');
+      await controller.confirmAndExecute();
+
+      expect(
+        container.read(voiceControlProvider).pipelineErrorMessage,
+        contains('stop confirmation failed'),
+      );
+
+      await controller.clearEmergencyStop();
+      verify(() => api.clearEmergencyStop(any())).called(1);
+    });
   });
 }

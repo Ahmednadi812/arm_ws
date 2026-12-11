@@ -16,8 +16,13 @@ def test_commands_catalog_lists_provisional_commands(
         "MOVE_RIGHT",
         "OPEN_GRIPPER",
         "CLOSE_GRIPPER",
+        "WAKE_UP",
+        "PICK_OBJECT",
+        "PLACE_OBJECT",
+        "SLEEP",
         "STOP",
     }.issubset(command_names)
+    assert len(command_names) == 14
 
 
 def test_valid_commands_complete_and_update_simulator_state(
@@ -120,3 +125,35 @@ def test_idempotency_prevents_duplicate_motion_and_flags_conflict(
     )
     assert conflict.status_code == 409
     assert conflict.json()["error_code"] == "IDEMPOTENCY_CONFLICT"
+
+
+def test_task_commands_execute_and_preserve_mimic_constraints(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    expected = [
+        ("WAKE_UP", "OPEN", -0.7),
+        ("PICK_OBJECT", "CLOSED", 0.0),
+        ("PLACE_OBJECT", "OPEN", -0.7),
+        ("SLEEP", "CLOSED", 0.0),
+    ]
+    for command_name, expected_gripper, expected_j4 in expected:
+        resp = client.post(
+            "/command",
+            headers=auth_headers,
+            json={"command": command_name, "parameters": {}, "language": "en"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "COMPLETED"
+        assert body["command"] == command_name
+        assert body["is_simulated"] is True
+
+        status_resp = client.get("/robot/status", headers=auth_headers)
+        assert status_resp.status_code == 200
+        status_body = status_resp.json()
+        assert status_body["last_command"] == command_name
+        assert status_body["gripper_state"] == expected_gripper
+        joints = {j["name"]: j for j in status_body["joint_states"]}
+        assert joints["joint_4"]["position_rad"] == expected_j4
+        assert joints["joint_5"]["position_rad"] == -expected_j4
+        assert joints["joint_5"]["mimic_of"] == "joint_4"

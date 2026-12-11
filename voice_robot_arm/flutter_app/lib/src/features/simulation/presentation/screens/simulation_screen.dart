@@ -6,6 +6,7 @@ import 'package:voice_robot_arm/src/features/simulation/presentation/widgets/sim
 import 'package:voice_robot_arm/src/features/voice_control/domain/command_models.dart';
 import 'package:voice_robot_arm/src/features/voice_control/domain/pipeline_state.dart';
 import 'package:voice_robot_arm/src/features/voice_control/presentation/controllers/voice_control_controller.dart';
+import 'package:voice_robot_arm/src/features/voice_control/presentation/widgets/execution_mode_banner.dart';
 
 class SimulationScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenSettings;
@@ -51,33 +52,14 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        Container(
-          key: const Key('sim_screen_mode_banner'),
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.simulationBannerBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.science_outlined, size: 20, color: AppColors.simulationBannerFg),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  '${strings.simulationBanner}\n${strings.urdfPlaceholderCaption}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: AppColors.simulationBannerFg,
-                    fontWeight: FontWeight.w700,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        ExecutionModeBanner(
+          bannerKey: const Key('sim_screen_mode_banner'),
+          strings: strings,
+          executionMode:
+              state.backendHealth?.executionMode ?? ExecutionMode.simulation,
+          isSimulated: state.isSimulated,
+          robotStatus: robot,
+          includeModelNotice: true,
         ),
         const SizedBox(height: AppSpacing.sm),
         Card(
@@ -179,6 +161,13 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
                       icon: const Icon(Icons.refresh, size: 18),
                       label: Text(strings.reloadViewer),
                     ),
+                    if (state.isSimulated)
+                      OutlinedButton.icon(
+                        key: const Key('reset_full_simulator_button'),
+                        onPressed: controller.resetFullSimulator,
+                        icon: const Icon(Icons.replay_circle_filled_outlined, size: 18),
+                        label: Text(strings.resetFullSimulator),
+                      ),
                     TextButton.icon(
                       onPressed: widget.onOpenSettings,
                       icon: const Icon(Icons.settings_outlined, size: 18),

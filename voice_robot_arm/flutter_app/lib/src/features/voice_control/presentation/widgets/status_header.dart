@@ -3,6 +3,7 @@ import 'package:voice_robot_arm/src/core/l10n/app_strings.dart';
 import 'package:voice_robot_arm/src/core/theme/app_theme.dart';
 import 'package:voice_robot_arm/src/features/voice_control/domain/command_models.dart';
 import 'package:voice_robot_arm/src/features/voice_control/domain/pipeline_state.dart';
+import 'package:voice_robot_arm/src/features/voice_control/presentation/widgets/execution_mode_banner.dart';
 
 class StatusHeader extends StatelessWidget {
   final VoiceControlState state;
@@ -22,10 +23,6 @@ class StatusHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isSim = state.isSimulated;
-    final bannerText =
-        state.backendHealth?.executionMode == ExecutionMode.hardwareUnconfigured
-            ? strings.hardwareUnconfiguredBanner
-            : strings.simulationBanner;
 
     final (backendLabel, backendColor) = switch (state.backendStatus) {
       BackendConnectionStatus.connected => (strings.connected, AppColors.success),
@@ -38,48 +35,21 @@ class StatusHeader extends StatelessWidget {
     final robotText = robot == null
         ? strings.disconnected
         : '${robot.motionState} • ${robot.gripperState}';
-    final robotColor = (robot != null && robot.connected && !robot.emergencyStopped)
-        ? AppColors.success
-        : AppColors.error;
+    final linkOk = robot != null &&
+        robot.connected &&
+        (robot.isSimulated || robot.hardwareConnected);
+    final robotColor =
+        (linkOk && !robot.emergencyStopped) ? AppColors.success : AppColors.error;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: isSim
-                ? AppColors.simulationBannerBg
-                : theme.colorScheme.errorContainer,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: (isSim ? AppColors.warning : AppColors.error)
-                  .withValues(alpha: 0.4),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                isSim ? Icons.science_outlined : Icons.warning_amber_rounded,
-                size: 20,
-                color: AppColors.simulationBannerFg,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  bannerText,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: AppColors.simulationBannerFg,
-                    fontWeight: FontWeight.w700,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        ExecutionModeBanner(
+          strings: strings,
+          executionMode:
+              state.backendHealth?.executionMode ?? ExecutionMode.simulation,
+          isSimulated: isSim,
+          robotStatus: robot,
         ),
         const SizedBox(height: AppSpacing.sm),
         Card(

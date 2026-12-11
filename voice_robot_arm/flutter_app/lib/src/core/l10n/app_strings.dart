@@ -26,6 +26,18 @@ class AppStrings {
   String get hardwareUnconfiguredBanner => isArabic
       ? 'وضع الأجهزة الحقيقية غير مُعد بعد — بانتظار مواصفات فريق الروبوت'
       : 'EXTERNAL HARDWARE MODE — Adapter awaiting robotics team specification';
+  String get hardwareModeBanner => isArabic
+      ? 'وضع الأجهزة الحقيقية نشط — متصل بجسر ROS 2'
+      : 'HARDWARE MODE ACTIVE — Connected to ROS 2 robot bridge';
+  String get hardwareDisconnectedBanner => isArabic
+      ? 'وضع الأجهزة الحقيقية — الاتصال بالروبوت أو جسر ROS 2 منقطع'
+      : 'HARDWARE MODE — ROS 2 bridge or robot hardware disconnected';
+  String get physicalEstopUnverifiedWarning => isArabic
+      ? 'مفتاح الإيقاف الطارئ الفعلي غير موثق بعد — راقب الذراع يدوياً دائماً'
+      : 'Physical E-Stop switch not hardware-verified yet — supervise with hand on physical switch';
+  String get hardwareModelCaption => isArabic
+      ? 'بيانات مفاصل حية (URDF 5-DOF) من جسر ROS 2'
+      : 'Live URDF 5-DOF telemetry from ROS 2 bridge';
   String get backendLabel => isArabic ? 'الخادم' : 'Backend';
   String get robotLabel => isArabic ? 'الروبوت / المحاكي' : 'Robot / Simulator';
   String get simStreamLabel => isArabic ? 'بث المحاكاة' : 'Sim Stream';
@@ -70,8 +82,8 @@ class AppStrings {
   String get stopListening => isArabic ? 'إيقاف' : 'Stop';
   String get cancelAction => isArabic ? 'إلغاء' : 'Cancel';
   String get manualInputHint => isArabic
-      ? 'أو اكتب الأمر هنا (مثل: افتح الماسك، حرك لليسار)'
-      : 'Or type a command (e.g. "move left", "open gripper")';
+      ? 'أو اكتب الأمر هنا (مثل: افتح الماسك، امسك القلم، حرك شمال)'
+      : 'Or type a command (e.g. "move left", "pick pen", "open gripper")';
   String get interpretManual => isArabic ? 'تفسير وتحقق' : 'Interpret & Validate';
   String get liveTranscriptTitle => isArabic ? 'النص المُلتقط' : 'Transcript';
   String get noTranscriptYet => isArabic
@@ -88,7 +100,11 @@ class AppStrings {
   String get editTranscript => isArabic ? 'تعديل النص' : 'Edit Text';
   String get retryVoice => isArabic ? 'إعادة المحاولة' : 'Try Again';
   String get emergencyStop => isArabic ? 'إيقاف طارئ (STOP)' : 'EMERGENCY STOP';
-  String get resetSimEstop => isArabic ? 'إعادة ضبط المحاكي' : 'Reset Simulator E-Stop';
+  String get resetSimEstop => isArabic ? 'إعادة ضبط إيقاف المحاكي' : 'Reset Simulator E-Stop';
+  String get resetHardwareEstop =>
+      isArabic ? 'إلغاء الإيقاف الطارئ للروبوت' : 'Reset Robot E-Stop';
+  String get resetFullSimulator =>
+      isArabic ? 'إعادة تصفير المحاكي' : 'Reset Simulator';
   String get openSettings => isArabic ? 'فتح إعدادات التطبيق' : 'Open App Settings';
   String get commandHistory => isArabic ? 'سجل الأوامر' : 'Command History';
   String get noHistoryYet => isArabic ? 'لا توجد أوامر منفذة بعد.' : 'No commands executed yet.';

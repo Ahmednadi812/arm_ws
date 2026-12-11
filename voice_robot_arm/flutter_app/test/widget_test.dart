@@ -453,4 +453,67 @@ void main() {
       ),
     ).called(1);
   });
+
+  testWidgets('hardware mode shows hardware banner, E-stop reset, and never simulation banner', (tester) async {
+    when(() => api.getHealth(any())).thenAnswer(
+      (_) async => const BackendHealth(
+        status: 'ok',
+        executionMode: ExecutionMode.hardware,
+        isSimulated: false,
+        robotAdapter: 'external_ros2_bridge',
+        adapterConnected: true,
+        authConfigured: true,
+      ),
+    );
+    when(() => api.getRobotStatus(any())).thenAnswer(
+      (_) async => const RobotStatus(
+        executionMode: ExecutionMode.hardware,
+        isSimulated: false,
+        hardwareConnected: true,
+        adapterName: 'external_ros2_bridge',
+        connected: true,
+        motionState: 'STOPPED',
+        gripperState: 'OPEN',
+        emergencyStopped: true,
+        physicalEstopVerified: false,
+      ),
+    );
+    when(() => api.clearEmergencyStop(any())).thenAnswer(
+      (_) async => const RobotStatus(
+        executionMode: ExecutionMode.hardware,
+        isSimulated: false,
+        hardwareConnected: true,
+        adapterName: 'external_ros2_bridge',
+        connected: true,
+        motionState: 'IDLE',
+        gripperState: 'OPEN',
+        emergencyStopped: false,
+        physicalEstopVerified: false,
+      ),
+    );
+
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('HARDWARE MODE ACTIVE'), findsWidgets);
+    expect(find.textContaining('Physical E-Stop switch not hardware-verified'), findsWidgets);
+    expect(find.textContaining('SIMULATION MODE ACTIVE'), findsNothing);
+
+    final resetEstopBtn = find.byKey(const Key('reset_sim_estop_button'));
+    expect(resetEstopBtn, findsOneWidget);
+    expect(find.text('Reset Robot E-Stop'), findsOneWidget);
+    await tester.tap(resetEstopBtn);
+    await tester.pumpAndSettle();
+
+    verify(() => api.clearEmergencyStop(any())).called(1);
+
+    await tester.tap(find.byKey(const Key('nav_simulation_tab')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reset_full_simulator_button')), findsNothing);
+    expect(find.textContaining('HARDWARE MODE ACTIVE'), findsWidgets);
+    expect(find.textContaining('SIMULATION MODE ACTIVE'), findsNothing);
+  });
 }

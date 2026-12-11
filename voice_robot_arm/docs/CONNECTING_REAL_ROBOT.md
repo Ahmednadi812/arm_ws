@@ -1,6 +1,6 @@
 # Connecting the Real Robot — Future Operator Guide (For Bassam)
 
-> **CRITICAL CURRENT STATUS:** Real physical hardware connection is **DISABLED BY DEFAULT** (`ROBOT_ADAPTER_MODE=simulator`, `ENABLE_HARDWARE_MODE=false`), and `ExternalRobotStubAdapter` intentionally returns `503 HARDWARE_ADAPTER_NOT_CONFIGURED`. **Do NOT attempt to enable hardware mode until Ahmed completes Stages 1–6 and a verified `ExternalRobotAdapter` has been implemented and tested at Stage 7.**
+> **CRITICAL CURRENT STATUS:** Real physical hardware connection is **DISABLED BY DEFAULT** (`ROBOT_ADAPTER_MODE=simulator`, `ENABLE_HARDWARE_MODE=false`). Requesting `external` mode without `ENABLE_HARDWARE_MODE=true`, `EXTERNAL_ROBOT_BASE_URL`, and `EXTERNAL_ROBOT_TOKEN` intentionally returns `ExternalRobotStubAdapter` (`503 HARDWARE_ADAPTER_NOT_CONFIGURED`). While `ExternalRobotAdapter` (`backend/app/adapters/external_adapter.py`) and [BRIDGE_API.md](BRIDGE_API.md) are ready against mocked bridge tests, **do NOT activate hardware mode until Ahmed completes Stages 1–6 and hosts a verified ROS 2 bridge.**
 
 ---
 
@@ -26,7 +26,7 @@ FastAPI Backend (Authentication + Bilingual NLU + CommandAllowlistValidator + Sa
 ## 2. What Must Be True Before You Touch Anything
 
 1. Ahmed has returned the completed checklist in `docs/TEAM_WORKFLOW.md` and passed Stages 1–6 (`docs/FRIEND_ROS2_HARDWARE_HANDOFF.md`).
-2. `ExternalRobotStubAdapter` has been replaced/extended with an approved, tested `ExternalRobotAdapter` speaking Ahmed's verified authenticated ROS 2 bridge API (after Bassam reviews and approves it).
+2. `ExternalRobotStubAdapter` fails closed whenever required settings are missing; `ExternalRobotAdapter` (`backend/app/adapters/external_adapter.py`) speaks the authenticated HTTP bridge contract documented in [BRIDGE_API.md](BRIDGE_API.md), which must be implemented on Ahmed's ROS 2 host after Stages 1–6 pass.
 3. A **physical hardware Emergency Stop switch** is wired directly to the robot power/driver system and tested independently with zero software running.
 4. The arm is clamped securely in an unobstructed bench workspace, powered with verified voltage/current limits, and at a known safe starting pose.
 
@@ -47,7 +47,7 @@ FastAPI **always** sits in the middle between the Android phone and ROS 2 so the
 
 When hardware integration is implemented later, all of these invariants stay enforced:
 - `ROBOT_ADAPTER_MODE=simulator` and `ENABLE_HARDWARE_MODE=false` remain the safe default in `.env.example` and fresh installs.
-- Switching to hardware mode must require **both** `ROBOT_ADAPTER_MODE=external` **and** `ENABLE_HARDWARE_MODE=true` **and** a valid authenticated `EXTERNAL_ROBOT_BASE_URL` (plus bridge credentials). If any piece is missing or invalid, the backend **fails closed** (`503 HARDWARE_ADAPTER_NOT_CONFIGURED`).
+- Switching to hardware mode must require **both** `ROBOT_ADAPTER_MODE=external` **and** `ENABLE_HARDWARE_MODE=true` **and** a valid authenticated `EXTERNAL_ROBOT_BASE_URL` **and** `EXTERNAL_ROBOT_TOKEN`. If any piece is missing or invalid, the backend **fails closed** (`503 HARDWARE_ADAPTER_NOT_CONFIGURED`).
 - **No silent fallback:** If hardware disconnects, the backend must **never** silently switch to the Python simulator (`is_simulated` stays `false`, status reports disconnected/error).
 - **No automatic activation or command replay:** Starting the server or reconnecting Wi-Fi must never re-send a previously queued motion command.
 - Every physical move still passes allowlist validation + explicit Android user confirmation before execution.
@@ -62,7 +62,7 @@ Once Ahmed's ROS 2 system and verified hardware adapter are ready:
 2. **Configure Bassam's `.env`** *(future approved config only — do not set today)*:
    - Set `ROBOT_ADAPTER_MODE=external`
    - Set `ENABLE_HARDWARE_MODE=true`
-   - Set `EXTERNAL_ROBOT_BASE_URL` to Ahmed's verified authenticated ROS 2 bridge URL
+   - Set `EXTERNAL_ROBOT_BASE_URL` and `EXTERNAL_ROBOT_TOKEN` to Ahmed's verified authenticated ROS 2 bridge URL and Bearer token (see [BRIDGE_API.md](BRIDGE_API.md))
    - Keep a strong `API_AUTH_TOKEN`
 3. **Start FastAPI** on Bassam's laptop and immediately verify `GET /health` and `GET /robot/status` (using PowerShell before touching the phone!):
    - Confirm `"is_simulated": false`
