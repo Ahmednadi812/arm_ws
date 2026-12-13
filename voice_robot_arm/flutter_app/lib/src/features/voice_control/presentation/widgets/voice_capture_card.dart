@@ -3,6 +3,7 @@ import 'package:voice_robot_arm/src/core/l10n/app_strings.dart';
 import 'package:voice_robot_arm/src/core/theme/app_theme.dart';
 import 'package:voice_robot_arm/src/features/voice_control/domain/pipeline_state.dart';
 import 'package:voice_robot_arm/src/features/voice_control/domain/speech_models.dart';
+import 'package:voice_robot_arm/src/features/voice_control/domain/voice_command_interpreter.dart';
 
 class VoiceCaptureCard extends StatelessWidget {
   final VoiceControlState state;
@@ -226,6 +227,32 @@ class VoiceCaptureCard extends StatelessWidget {
                           : theme.colorScheme.onSurface,
                     ),
                   ),
+                  if (state.normalizedTranscript != null &&
+                      state.normalizedTranscript!.isNotEmpty &&
+                      state.liveTranscript.trim().isNotEmpty &&
+                      state.normalizedTranscript !=
+                          VoiceCommandInterpreter.normalize(state.liveTranscript)) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.auto_fix_high,
+                          size: 14,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            state.normalizedTranscript!,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

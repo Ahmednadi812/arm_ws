@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voice_robot_arm/src/core/l10n/app_strings.dart';
 import 'package:voice_robot_arm/src/core/theme/app_theme.dart';
+import 'package:voice_robot_arm/src/features/voice_control/domain/pipeline_state.dart';
+import 'package:voice_robot_arm/src/features/voice_control/domain/speech_models.dart';
 import 'package:voice_robot_arm/src/features/voice_control/presentation/controllers/voice_control_controller.dart';
 import 'package:voice_robot_arm/src/features/voice_control/presentation/widgets/pipeline_preview_card.dart';
 import 'package:voice_robot_arm/src/features/voice_control/presentation/widgets/status_header.dart';
@@ -32,6 +34,22 @@ class _VoiceControlTabState extends ConsumerState<VoiceControlTab> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<VoiceControlState>(voiceControlProvider, (prev, next) {
+      final becameVoiceRecognized =
+          next.speechPhase == SpeechSessionPhase.recognized &&
+              next.activeSource == 'voice' &&
+              next.liveTranscript.trim().isNotEmpty &&
+              (prev?.speechPhase != SpeechSessionPhase.recognized ||
+                  prev?.liveTranscript != next.liveTranscript ||
+                  prev?.activeSource != 'voice');
+      if (becameVoiceRecognized && _manualController.text != next.liveTranscript) {
+        _manualController.value = TextEditingValue(
+          text: next.liveTranscript,
+          selection: TextSelection.collapsed(offset: next.liveTranscript.length),
+        );
+      }
+    });
+
     final state = ref.watch(voiceControlProvider);
     final controller = ref.read(voiceControlProvider.notifier);
     final strings = AppStrings(state.selectedLanguage);

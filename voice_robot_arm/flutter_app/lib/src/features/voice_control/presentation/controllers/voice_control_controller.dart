@@ -306,6 +306,7 @@ class VoiceControlController extends Notifier<VoiceControlState> {
       resolvedLocaleId: localeToUse,
       selectedLanguageSupported: true,
       liveTranscript: '',
+      clearNormalizedTranscript: true,
       soundLevel: 0.0,
       pipelineStage: CommandPipelineStage.idle,
       clearInterpretedCommand: true,
@@ -350,6 +351,7 @@ class VoiceControlController extends Notifier<VoiceControlState> {
       speechPhase: SpeechSessionPhase.cancelled,
       soundLevel: 0.0,
       pipelineStage: CommandPipelineStage.idle,
+      clearNormalizedTranscript: true,
       clearInterpretedCommand: true,
       clearInterpretationStatus: true,
       clearInterpretationExplanation: true,
@@ -390,6 +392,7 @@ class VoiceControlController extends Notifier<VoiceControlState> {
   void clearPendingConfirmation() {
     state = state.copyWith(
       pipelineStage: CommandPipelineStage.idle,
+      clearNormalizedTranscript: true,
       clearInterpretedCommand: true,
       clearInterpretationStatus: true,
       clearInterpretationExplanation: true,
@@ -521,7 +524,8 @@ class VoiceControlController extends Notifier<VoiceControlState> {
           );
         }
       } else if (status == 'done' &&
-          state.speechPhase == SpeechSessionPhase.processing) {
+          (state.speechPhase == SpeechSessionPhase.processing ||
+              state.speechPhase == SpeechSessionPhase.listening)) {
         state = state.copyWith(speechPhase: SpeechSessionPhase.recognized);
         _interpretAndValidate(trimmed, source: 'voice');
       }
@@ -573,6 +577,7 @@ class VoiceControlController extends Notifier<VoiceControlState> {
       activeSource: source,
       backendValidated: false,
       awaitingConfirmation: false,
+      clearNormalizedTranscript: true,
       clearInterpretedCommand: true,
       clearInterpretationStatus: true,
       clearInterpretationExplanation: true,
@@ -589,10 +594,16 @@ class VoiceControlController extends Notifier<VoiceControlState> {
       allowlist: allowlist.isNotEmpty ? allowlist : null,
     );
 
-    if (localResult.status != InterpretationStatus.valid ||
-        localResult.command == null) {
+    final bool hardLocalReject =
+        localResult.status == InterpretationStatus.ambiguous ||
+            localResult.status == InterpretationStatus.unsupported;
+
+    if (hardLocalReject ||
+        (localResult.status != InterpretationStatus.valid &&
+            !_connectionConfig.hasToken)) {
       state = state.copyWith(
         pipelineStage: CommandPipelineStage.failed,
+        normalizedTranscript: localResult.normalizedTranscript,
         interpretationStatus: localResult.status,
         interpretationExplanation: localResult.explanation,
         pipelineErrorMessage: localResult.explanation,
@@ -602,12 +613,20 @@ class VoiceControlController extends Notifier<VoiceControlState> {
       return;
     }
 
-    state = state.copyWith(
-      pipelineStage: CommandPipelineStage.commandInterpreted,
-      interpretedCommand: localResult.command,
-      interpretationStatus: localResult.status,
-      interpretationExplanation: localResult.explanation,
-    );
+    if (localResult.status == InterpretationStatus.valid &&
+        localResult.command != null) {
+      state = state.copyWith(
+        pipelineStage: CommandPipelineStage.commandInterpreted,
+        normalizedTranscript: localResult.normalizedTranscript,
+        interpretedCommand: localResult.command,
+        interpretationStatus: localResult.status,
+        interpretationExplanation: localResult.explanation,
+      );
+    } else {
+      state = state.copyWith(
+        normalizedTranscript: localResult.normalizedTranscript,
+      );
+    }
 
     if (!_connectionConfig.hasToken) {
       state = state.copyWith(
@@ -633,6 +652,7 @@ class VoiceControlController extends Notifier<VoiceControlState> {
           interpretResponse.command == null) {
         state = state.copyWith(
           pipelineStage: CommandPipelineStage.failed,
+          normalizedTranscript: interpretResponse.normalizedTranscript,
           interpretationStatus: interpretResponse.status,
           interpretationExplanation: interpretResponse.explanation,
           pipelineErrorMessage: interpretResponse.explanation,
@@ -642,6 +662,14 @@ class VoiceControlController extends Notifier<VoiceControlState> {
         );
         return;
       }
+
+      state = state.copyWith(
+        pipelineStage: CommandPipelineStage.commandInterpreted,
+        normalizedTranscript: interpretResponse.normalizedTranscript,
+        interpretedCommand: interpretResponse.command,
+        interpretationStatus: interpretResponse.status,
+        interpretationExplanation: interpretResponse.explanation,
+      );
 
       final validationResponse = await _api.validateCommand(
         config: _connectionConfig,

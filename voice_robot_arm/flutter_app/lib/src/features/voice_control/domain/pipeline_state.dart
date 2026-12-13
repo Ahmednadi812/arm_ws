@@ -54,6 +54,7 @@ class VoiceControlState {
   final bool selectedLanguageSupported;
   final List<SpeechLocaleInfo> availableLocales;
   final String liveTranscript;
+  final String? normalizedTranscript;
   final double soundLevel;
   final SpeechFailure? speechFailure;
 
@@ -89,6 +90,7 @@ class VoiceControlState {
     this.selectedLanguageSupported = true,
     this.availableLocales = const [],
     this.liveTranscript = '',
+    this.normalizedTranscript,
     this.soundLevel = 0.0,
     this.speechFailure,
     this.pipelineStage = CommandPipelineStage.idle,
@@ -175,6 +177,8 @@ class VoiceControlState {
     bool? selectedLanguageSupported,
     List<SpeechLocaleInfo>? availableLocales,
     String? liveTranscript,
+    String? normalizedTranscript,
+    bool clearNormalizedTranscript = false,
     double? soundLevel,
     SpeechFailure? speechFailure,
     bool clearSpeechFailure = false,
@@ -218,6 +222,9 @@ class VoiceControlState {
           selectedLanguageSupported ?? this.selectedLanguageSupported,
       availableLocales: availableLocales ?? this.availableLocales,
       liveTranscript: liveTranscript ?? this.liveTranscript,
+      normalizedTranscript: clearNormalizedTranscript
+          ? null
+          : (normalizedTranscript ?? this.normalizedTranscript),
       soundLevel: soundLevel ?? this.soundLevel,
       speechFailure: clearSpeechFailure ? null : (speechFailure ?? this.speechFailure),
       pipelineStage: pipelineStage ?? this.pipelineStage,

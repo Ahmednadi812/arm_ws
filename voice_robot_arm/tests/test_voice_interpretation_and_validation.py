@@ -60,6 +60,14 @@ def test_interpret_english_and_egyptian_arabic_without_executing(
         ("release the pin", "en", "PLACE_OBJECT"),
         ("سيب قلم", "ar", "PLACE_OBJECT"),
         ("grip", "en", "CLOSE_GRIPPER"),
+        ("open grapper", "en", "OPEN_GRIPPER"),
+        ("close grabber", "en", "CLOSE_GRIPPER"),
+        ("please open the griper", "en", "OPEN_GRIPPER"),
+        ("افتح الجرابر", "ar", "OPEN_GRIPPER"),
+        ("عايزك تقفل الكريبر", "ar", "CLOSE_GRIPPER"),
+        ("امسك الألم", "ar", "PICK_OBJECT"),
+        ("move write", "en", "MOVE_RIGHT"),
+        ("move forwad", "en", "MOVE_FORWARD"),
     ]
     for phrase, lang, expected_cmd in task_cases:
         task_resp = client.post(
@@ -70,6 +78,14 @@ def test_interpret_english_and_egyptian_arabic_without_executing(
         assert task_resp.status_code == 200
         assert task_resp.json()["interpretation_status"] == "VALID"
         assert task_resp.json()["command"] == expected_cmd
+
+    grapper_resp = client.post(
+        "/command/interpret",
+        headers=auth_headers,
+        json={"transcript": "open grapper", "language": "en"},
+    )
+    assert grapper_resp.status_code == 200
+    assert grapper_resp.json()["normalized_transcript"] == "open gripper"
 
     # Confirm interpret never mutates simulator state or command history
     status_resp = client.get("/robot/status", headers=auth_headers)

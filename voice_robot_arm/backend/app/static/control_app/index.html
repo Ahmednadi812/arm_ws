@@ -378,28 +378,37 @@
         };
       }
 
-      async function interpretTranscript() {
-        const transcript = transcriptInput.value.trim();
+      async function interpretTranscript(overrideTranscript) {
+        const transcript = (overrideTranscript !== undefined ? overrideTranscript : transcriptInput.value).trim();
         if (!transcript) return;
+        transcriptInput.value = transcript;
         try {
           const res = await apiFetch('/command/interpret', {
             method: 'POST',
             body: JSON.stringify({ transcript, language: langSelect.value }),
           });
-          previewStatus.textContent = res.interpretation_status || '--';
-          previewCommand.textContent = res.command || '--';
-          previewExplanation.textContent = res.explanation || '';
-          if (res.interpretation_status === 'VALID' && res.command) {
-            pendingCommand = res.command;
-            confirmExecBtn.disabled = false;
-            log(`Interpreted "${transcript}" -> ${res.command}`);
-          } else {
-            pendingCommand = null;
-            confirmExecBtn.disabled = true;
-            log(`Interpretation ${res.interpretation_status}: ${res.explanation || ''}`);
-          }
+          applyInterpretationPreview(transcript, res);
         } catch (err) {
           log(`Interpret error: ${err.message}`);
+        }
+      }
+
+      function applyInterpretationPreview(transcript, res) {
+        previewStatus.textContent = res.interpretation_status || '--';
+        previewCommand.textContent = res.command || '--';
+        const norm = res.normalized_transcript || '';
+        const showNorm = norm && norm !== transcript.toLowerCase();
+        previewExplanation.textContent = showNorm
+          ? `${res.explanation || ''} [${norm}]`
+          : (res.explanation || '');
+        if (res.interpretation_status === 'VALID' && res.command) {
+          pendingCommand = res.command;
+          confirmExecBtn.disabled = false;
+          log(`Interpreted "${transcript}" -> ${res.command}`);
+        } else {
+          pendingCommand = null;
+          confirmExecBtn.disabled = true;
+          log(`Interpretation ${res.interpretation_status}: ${res.explanation || ''}`);
         }
       }
 
@@ -435,7 +444,7 @@
         connectWebSocket();
       });
 
-      interpretBtn.addEventListener('click', interpretTranscript);
+      interpretBtn.addEventListener('click', () => interpretTranscript());
       transcriptInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') interpretTranscript();
       });
@@ -495,11 +504,43 @@
           const rec = new SpeechRecognition();
           rec.lang = langSelect.value === 'ar' ? 'ar-EG' : 'en-US';
           rec.interimResults = false;
-          rec.maxAlternatives = 1;
+          rec.maxAlternatives = 5;
           micBtn.textContent = '🔴 Listening...';
-          rec.onresult = (ev) => {
-            transcriptInput.value = ev.results[0][0].transcript;
-            interpretTranscript();
+          rec.onresult = async (ev) => {
+            const altList = [];
+            const resObj = ev.results[0];
+            for (let i = 0; i < resObj.length; i++) {
+              const t = (resObj[i].transcript || '').trim();
+              if (t && !altList.includes(t)) altList.push(t);
+            }
+            if (altList.length === 0) return;
+            transcriptInput.value = altList[0];
+            let chosenTranscript = altList[0];
+            let chosenRes = null;
+            for (const candidate of altList) {
+              try {
+                const res = await apiFetch('/command/interpret', {
+                  method: 'POST',
+                  body: JSON.stringify({ transcript: candidate, language: langSelect.value }),
+                });
+                if (!chosenRes) {
+                  chosenRes = res;
+                  chosenTranscript = candidate;
+                }
+                if (res.interpretation_status === 'VALID' && res.command) {
+                  chosenRes = res;
+                  chosenTranscript = candidate;
+                  break;
+                }
+              } catch (err) {
+                log(`Interpret error: ${err.message}`);
+                return;
+              }
+            }
+            if (chosenRes) {
+              transcriptInput.value = chosenTranscript;
+              applyInterpretationPreview(chosenTranscript, chosenRes);
+            }
           };
           rec.onerror = (ev) => log(`Speech error: ${ev.error}`);
           rec.onend = () => { micBtn.textContent = '🎤 Speak'; };

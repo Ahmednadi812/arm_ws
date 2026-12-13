@@ -53,6 +53,42 @@ void main() {
       );
       expect(dropPin.status, InterpretationStatus.valid);
       expect(dropPin.command, 'PLACE_OBJECT');
+
+      final openGrapper = interpreter.interpret(
+        transcript: 'open grapper',
+        language: AppLanguage.en,
+      );
+      expect(openGrapper.status, InterpretationStatus.valid);
+      expect(openGrapper.command, 'OPEN_GRIPPER');
+      expect(openGrapper.normalizedTranscript, 'open gripper');
+
+      final closeGrabber = interpreter.interpret(
+        transcript: 'close grabber',
+        language: AppLanguage.en,
+      );
+      expect(closeGrabber.status, InterpretationStatus.valid);
+      expect(closeGrabber.command, 'CLOSE_GRIPPER');
+
+      final fuzzyOpenGriper = interpreter.interpret(
+        transcript: 'please open the griper',
+        language: AppLanguage.en,
+      );
+      expect(fuzzyOpenGriper.status, InterpretationStatus.valid);
+      expect(fuzzyOpenGriper.command, 'OPEN_GRIPPER');
+
+      final moveWrite = interpreter.interpret(
+        transcript: 'move write',
+        language: AppLanguage.en,
+      );
+      expect(moveWrite.status, InterpretationStatus.valid);
+      expect(moveWrite.command, 'MOVE_RIGHT');
+
+      final moveForwad = interpreter.interpret(
+        transcript: 'move forwad',
+        language: AppLanguage.en,
+      );
+      expect(moveForwad.status, InterpretationStatus.valid);
+      expect(moveForwad.command, 'MOVE_FORWARD');
     });
 
     test('maps Egyptian and MSA Arabic phrases with normalization', () {
@@ -111,6 +147,27 @@ void main() {
       );
       expect(sleepTask.status, InterpretationStatus.valid);
       expect(sleepTask.command, 'SLEEP');
+
+      final openGrapperAr = interpreter.interpret(
+        transcript: 'افتح الجرابر',
+        language: AppLanguage.ar,
+      );
+      expect(openGrapperAr.status, InterpretationStatus.valid);
+      expect(openGrapperAr.command, 'OPEN_GRIPPER');
+
+      final closeCreeperAr = interpreter.interpret(
+        transcript: 'عايزك تقفل الكريبر',
+        language: AppLanguage.ar,
+      );
+      expect(closeCreeperAr.status, InterpretationStatus.valid);
+      expect(closeCreeperAr.command, 'CLOSE_GRIPPER');
+
+      final grabAlamAr = interpreter.interpret(
+        transcript: 'امسك الألم',
+        language: AppLanguage.ar,
+      );
+      expect(grabAlamAr.status, InterpretationStatus.valid);
+      expect(grabAlamAr.command, 'PICK_OBJECT');
     });
 
     test('rejects ambiguous, negated, numeric, and incomplete phrases', () {

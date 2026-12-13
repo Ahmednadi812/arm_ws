@@ -70,4 +70,4 @@ API_TOKEN="$(grep -E '^API_AUTH_TOKEN=' "$ENV_FILE" | head -n1 | cut -d= -f2- | 
 echo "VoiceRobotArm Web UI: http://127.0.0.1:8000/app#token=${API_TOKEN}"
 
 cd "$BACKEND_DIR"
-exec "$UVICORN_BIN" app.main:app --host 0.0.0.0 --port 8000 --env-file "$ENV_FILE"
+exec "$UVICORN_BIN" app.main:app --host 0.0.0.0 --port 8000 --env-file "$ENV_FILE" --reload --reload-dir "$BACKEND_DIR/app"

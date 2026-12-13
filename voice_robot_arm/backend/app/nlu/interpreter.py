@@ -126,6 +126,15 @@ _PICK_ACTION_TOKENS: frozenset[str] = frozenset(
 _PLACE_ACTION_TOKENS: frozenset[str] = frozenset(
     {"place", "drop", "release", "leave", "put", "سيب", "حط", "ضع", "اترك", "نزل", "فك"}
 )
+_GRIPPER_OBJECT_TOKENS: frozenset[str] = frozenset(
+    {"gripper", "hand", "الماسك", "القبضه", "الكماشه", "الايد", "اليد", "ايد", "يد"}
+)
+_OPEN_GRIPPER_VERBS: frozenset[str] = frozenset(
+    {"open", "release", "unlock", "loosen", "unclamp", "افتح", "فك", "سيب", "حرر"}
+)
+_CLOSE_GRIPPER_VERBS: frozenset[str] = frozenset(
+    {"close", "shut", "clamp", "lock", "squeeze", "tighten", "اقفل", "اغلق", "ضم", "امسك", "اقبض"}
+)
 
 
 _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
@@ -531,6 +540,190 @@ _NORMALIZED_PHRASE_INDEX: dict[ProvisionalCommandName, tuple[str, ...]] = {
 }
 
 
+_MULTIWORD_REPAIRS: tuple[tuple[str, str], ...] = (
+    ("week up", "wake up"),
+    ("weak up", "wake up"),
+    ("for word", "forward"),
+    ("back word", "backward"),
+    ("pick it up", "pick up"),
+    ("put it down", "put down"),
+)
+
+_TOKEN_ALIASES: dict[str, str] = {
+    # Gripper EN
+    "grapper": "gripper",
+    "grappers": "gripper",
+    "grabber": "gripper",
+    "grabbers": "gripper",
+    "griper": "gripper",
+    "gripers": "gripper",
+    "grippers": "gripper",
+    "creeper": "gripper",
+    "clipper": "gripper",
+    "claw": "gripper",
+    "claws": "gripper",
+    "clamp": "gripper",
+    "jaw": "gripper",
+    "jaws": "gripper",
+    "pincer": "gripper",
+    "pincers": "gripper",
+    "pliers": "gripper",
+    # Gripper AR
+    "جريبر": "الماسك",
+    "الجريبر": "الماسك",
+    "جرابر": "الماسك",
+    "الجرابر": "الماسك",
+    "قريبر": "الماسك",
+    "القريبر": "الماسك",
+    "كريبر": "الماسك",
+    "الكريبر": "الماسك",
+    "غريبر": "الماسك",
+    "الغريبر": "الماسك",
+    "ماسك": "الماسك",
+    "قبضه": "الماسك",
+    "كماشه": "الماسك",
+    "ملقاط": "الماسك",
+    "الملقاط": "الماسك",
+    # Pen EN
+    "pin": "pen",
+    "pins": "pen",
+    "pan": "pen",
+    "ben": "pen",
+    "pens": "pen",
+    "pencil": "pen",
+    "marker": "pen",
+    "stylus": "pen",
+    # Pen AR
+    "قلم": "القلم",
+    "البن": "القلم",
+    "الالم": "القلم",
+    "قلمه": "القلم",
+    # Directions / Wake / Stop
+    "write": "right",
+    "rite": "right",
+    "wright": "right",
+    "rightward": "right",
+    "rightwards": "right",
+    "leftward": "left",
+    "leftwards": "left",
+    "forwards": "forward",
+    "foreword": "forward",
+    "backwards": "backward",
+    "upward": "up",
+    "upwards": "up",
+    "downward": "down",
+    "downwards": "down",
+    "weekup": "wakeup",
+    "ستوب": "استوب",
+    # Conjugated Arabic verbs
+    "تفتح": "افتح",
+    "نفتح": "افتح",
+    "تفك": "فك",
+    "تقفل": "اقفل",
+    "نقفل": "اقفل",
+    "تغلق": "اغلق",
+    "تمسك": "امسك",
+    "تلتقط": "التقط",
+    "تشيل": "شيل",
+    "تسيب": "سيب",
+    "تحط": "حط",
+    "تضع": "ضع",
+    "تترك": "اترك",
+    "تنزل": "نزل",
+    "ترفع": "ارفع",
+    "تطلع": "اطلع",
+    "ترجع": "ارجع",
+    "تحرك": "حرك",
+    "تقف": "قف",
+}
+
+_FUZZY_TARGETS: tuple[str, ...] = (
+    "gripper",
+    "forward",
+    "backward",
+    "release",
+    "emergency",
+    "wakeup",
+    "pickup",
+    "object",
+    "return",
+    "الماسك",
+    "الذراع",
+    "لليسار",
+    "لليمين",
+    "للاعلي",
+    "للاسفل",
+    "للامام",
+    "للخلف",
+    "البدايه",
+    "الاستعداد",
+    "الالتقاط",
+    "الافلات",
+    "الراحه",
+    "استيقظ",
+)
+
+_KNOWN_SAFE_TOKENS: frozenset[str] = frozenset(
+    {
+        tok
+        for phrases in _NORMALIZED_PHRASE_INDEX.values()
+        for phrase in phrases
+        for tok in phrase.split()
+    }
+    | {tok for t in (_NEGATION_TERMS_EN + _NEGATION_TERMS_AR) for tok in normalize_phrase(t).split()}
+    | {tok for t in (_UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR) for tok in normalize_phrase(t).split()}
+    | set(_EXACT_TASK_DIGIT_MAP.keys())
+)
+
+
+def _levenshtein_is_one(a: str, b: str) -> bool:
+    """Return True iff Levenshtein edit distance between a and b is exactly 1."""
+    if a == b:
+        return False
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(ca != cb for ca, cb in zip(a, b)) == 1
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = diffs = 0
+    while i < la and j < lb:
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+        else:
+            diffs += 1
+            if diffs > 1:
+                return False
+            j += 1
+    return True
+
+
+def canonicalize_phrase(normalized: str) -> str:
+    """Apply phonetic aliases, multi-word repairs, and unambiguous 1-edit fuzzy fixes."""
+    if not normalized:
+        return normalized
+    text = f" {normalized} "
+    for bad, good in _MULTIWORD_REPAIRS:
+        if f" {bad} " in text:
+            text = text.replace(f" {bad} ", f" {good} ")
+    out_tokens: list[str] = []
+    for tok in text.strip().split():
+        mapped = _TOKEN_ALIASES.get(tok)
+        if mapped is not None:
+            out_tokens.append(mapped)
+            continue
+        if len(tok) >= 5 and tok not in _KNOWN_SAFE_TOKENS:
+            matches = [target for target in _FUZZY_TARGETS if _levenshtein_is_one(tok, target)]
+            if len(matches) == 1:
+                out_tokens.append(matches[0])
+                continue
+        out_tokens.append(tok)
+    return " ".join(out_tokens)
+
+
 @dataclass(frozen=True)
 class InterpretationOutcome:
     """Deterministic result from interpreting a natural-language phrase."""
@@ -553,8 +746,8 @@ class BilingualCommandInterpreter:
     def interpret(
         self, transcript: str, language: SupportedLanguage
     ) -> InterpretationOutcome:
-        normalized = normalize_phrase(transcript)
-        if not normalized:
+        raw_normalized = normalize_phrase(transcript)
+        if not raw_normalized:
             return InterpretationOutcome(
                 status=InterpretationStatus.UNRECOGNIZED,
                 normalized_transcript="",
@@ -566,7 +759,11 @@ class BilingualCommandInterpreter:
                 ),
             )
 
+        normalized = canonicalize_phrase(raw_normalized)
+
         if _contains_token_or_phrase(
+            raw_normalized, _NEGATION_TERMS_EN + _NEGATION_TERMS_AR
+        ) or _contains_token_or_phrase(
             normalized, _NEGATION_TERMS_EN + _NEGATION_TERMS_AR
         ):
             return InterpretationOutcome(
@@ -593,8 +790,14 @@ class BilingualCommandInterpreter:
                 ),
             )
 
-        if _DIGITS_RE.search(transcript) or _contains_token_or_phrase(
-            normalized, _UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR
+        if (
+            _DIGITS_RE.search(transcript)
+            or _contains_token_or_phrase(
+                raw_normalized, _UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR
+            )
+            or _contains_token_or_phrase(
+                normalized, _UNSUPPORTED_TERMS_EN + _UNSUPPORTED_TERMS_AR
+            )
         ):
             return InterpretationOutcome(
                 status=InterpretationStatus.UNSUPPORTED,
@@ -667,6 +870,17 @@ class BilingualCommandInterpreter:
                 ProvisionalCommandName.PLACE_OBJECT,
             }:
                 matched_commands = [ProvisionalCommandName.PLACE_OBJECT]
+        elif tokens & _GRIPPER_OBJECT_TOKENS:
+            has_open = bool(tokens & _OPEN_GRIPPER_VERBS)
+            has_close = bool(tokens & _CLOSE_GRIPPER_VERBS)
+            if has_open and not has_close and set(matched_commands) <= {
+                ProvisionalCommandName.OPEN_GRIPPER,
+            }:
+                matched_commands = [ProvisionalCommandName.OPEN_GRIPPER]
+            elif has_close and not has_open and set(matched_commands) <= {
+                ProvisionalCommandName.CLOSE_GRIPPER,
+            }:
+                matched_commands = [ProvisionalCommandName.CLOSE_GRIPPER]
 
         if len(matched_commands) > 1:
             return InterpretationOutcome(
@@ -683,14 +897,24 @@ class BilingualCommandInterpreter:
 
         if len(matched_commands) == 1:
             matched = matched_commands[0]
+            repaired_note_en = (
+                f" (auto-corrected to '{normalized}')"
+                if normalized != raw_normalized
+                else ""
+            )
+            repaired_note_ar = (
+                f" (تم تصحيح النطق تلقائياً إلى '{normalized}')"
+                if normalized != raw_normalized
+                else ""
+            )
             return InterpretationOutcome(
                 status=InterpretationStatus.VALID,
                 normalized_transcript=normalized,
                 command=matched,
                 explanation=(
-                    f"Matched '{transcript.strip()}' to provisional command {matched.value}."
+                    f"Matched '{transcript.strip()}'{repaired_note_en} to provisional command {matched.value}."
                     if language == SupportedLanguage.EN
-                    else f"تم تفسير '{transcript.strip()}' إلى الأمر المؤقت {matched.value}."
+                    else f"تم تفسير '{transcript.strip()}'{repaired_note_ar} إلى الأمر المؤقت {matched.value}."
                 ),
             )
 

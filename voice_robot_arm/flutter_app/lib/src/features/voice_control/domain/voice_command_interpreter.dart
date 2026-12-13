@@ -187,6 +187,44 @@ class VoiceCommandInterpreter {
     'فك',
   };
 
+  static const Set<String> _gripperObjectTokens = {
+    'gripper',
+    'hand',
+    'الماسك',
+    'القبضه',
+    'الكماشه',
+    'الايد',
+    'اليد',
+    'ايد',
+    'يد',
+  };
+
+  static const Set<String> _openGripperVerbs = {
+    'open',
+    'release',
+    'unlock',
+    'loosen',
+    'unclamp',
+    'افتح',
+    'فك',
+    'سيب',
+    'حرر',
+  };
+
+  static const Set<String> _closeGripperVerbs = {
+    'close',
+    'shut',
+    'clamp',
+    'lock',
+    'squeeze',
+    'tighten',
+    'اقفل',
+    'اغلق',
+    'ضم',
+    'امسك',
+    'اقبض',
+  };
+
   static const Map<String, List<String>> _commandPhrases = {
     'MOVE_LEFT': [
       'move left',
@@ -563,6 +601,209 @@ class VoiceCommandInterpreter {
     return cleaned.replaceAll(_whitespace, ' ').trim();
   }
 
+  static const List<(String, String)> _multiwordRepairs = [
+    ('week up', 'wake up'),
+    ('weak up', 'wake up'),
+    ('for word', 'forward'),
+    ('back word', 'backward'),
+    ('pick it up', 'pick up'),
+    ('put it down', 'put down'),
+  ];
+
+  static const Map<String, String> _tokenAliases = {
+    // Gripper EN
+    'grapper': 'gripper',
+    'grappers': 'gripper',
+    'grabber': 'gripper',
+    'grabbers': 'gripper',
+    'griper': 'gripper',
+    'gripers': 'gripper',
+    'grippers': 'gripper',
+    'creeper': 'gripper',
+    'clipper': 'gripper',
+    'claw': 'gripper',
+    'claws': 'gripper',
+    'clamp': 'gripper',
+    'jaw': 'gripper',
+    'jaws': 'gripper',
+    'pincer': 'gripper',
+    'pincers': 'gripper',
+    'pliers': 'gripper',
+    // Gripper AR
+    'جريبر': 'الماسك',
+    'الجريبر': 'الماسك',
+    'جرابر': 'الماسك',
+    'الجرابر': 'الماسك',
+    'قريبر': 'الماسك',
+    'القريبر': 'الماسك',
+    'كريبر': 'الماسك',
+    'الكريبر': 'الماسك',
+    'غريبر': 'الماسك',
+    'الغريبر': 'الماسك',
+    'ماسك': 'الماسك',
+    'قبضه': 'الماسك',
+    'كماشه': 'الماسك',
+    'ملقاط': 'الماسك',
+    'الملقاط': 'الماسك',
+    // Pen EN
+    'pin': 'pen',
+    'pins': 'pen',
+    'pan': 'pen',
+    'ben': 'pen',
+    'pens': 'pen',
+    'pencil': 'pen',
+    'marker': 'pen',
+    'stylus': 'pen',
+    // Pen AR
+    'قلم': 'القلم',
+    'البن': 'القلم',
+    'الالم': 'القلم',
+    'قلمه': 'القلم',
+    // Directions / Wake / Stop
+    'write': 'right',
+    'rite': 'right',
+    'wright': 'right',
+    'rightward': 'right',
+    'rightwards': 'right',
+    'leftward': 'left',
+    'leftwards': 'left',
+    'forwards': 'forward',
+    'foreword': 'forward',
+    'backwards': 'backward',
+    'upward': 'up',
+    'upwards': 'up',
+    'downward': 'down',
+    'downwards': 'down',
+    'weekup': 'wakeup',
+    'ستوب': 'استوب',
+    // Conjugated Arabic verbs
+    'تفتح': 'افتح',
+    'نفتح': 'افتح',
+    'تفك': 'فك',
+    'تقفل': 'اقفل',
+    'نقفل': 'اقفل',
+    'تغلق': 'اغلق',
+    'تمسك': 'امسك',
+    'تلتقط': 'التقط',
+    'تشيل': 'شيل',
+    'تسيب': 'سيب',
+    'تحط': 'حط',
+    'تضع': 'ضع',
+    'تترك': 'اترك',
+    'تنزل': 'نزل',
+    'ترفع': 'ارفع',
+    'تطلع': 'اطلع',
+    'ترجع': 'ارجع',
+    'تحرك': 'حرك',
+    'تقف': 'قف',
+  };
+
+  static const List<String> _fuzzyTargets = [
+    'gripper',
+    'forward',
+    'backward',
+    'release',
+    'emergency',
+    'wakeup',
+    'pickup',
+    'object',
+    'return',
+    'الماسك',
+    'الذراع',
+    'لليسار',
+    'لليمين',
+    'للاعلي',
+    'للاسفل',
+    'للامام',
+    'للخلف',
+    'البدايه',
+    'الاستعداد',
+    'الالتقاط',
+    'الافلات',
+    'الراحه',
+    'استيقظ',
+  ];
+
+  static final Set<String> _knownSafeTokens = {
+    for (final phrases in _commandPhrases.values)
+      for (final phrase in phrases)
+        ...normalize(phrase).split(' ').where((t) => t.isNotEmpty),
+    for (final term in _negationTerms)
+      ...normalize(term).split(' ').where((t) => t.isNotEmpty),
+    for (final term in _unsupportedTerms)
+      ...normalize(term).split(' ').where((t) => t.isNotEmpty),
+    ..._exactTaskDigitMap.keys.expand((k) => k.split(' ')),
+  };
+
+  static bool _isEditDistanceOne(String a, String b) {
+    if (a == b) return false;
+    var la = a.length;
+    var lb = b.length;
+    if ((la - lb).abs() > 1) return false;
+    if (la == lb) {
+      var diffs = 0;
+      for (var i = 0; i < la; i++) {
+        if (a.codeUnitAt(i) != b.codeUnitAt(i)) {
+          diffs++;
+          if (diffs > 1) return false;
+        }
+      }
+      return diffs == 1;
+    }
+    var shortStr = a;
+    var longStr = b;
+    if (la > lb) {
+      shortStr = b;
+      longStr = a;
+      la = shortStr.length;
+      lb = longStr.length;
+    }
+    var i = 0;
+    var j = 0;
+    var diffs = 0;
+    while (i < la && j < lb) {
+      if (shortStr.codeUnitAt(i) == longStr.codeUnitAt(j)) {
+        i++;
+        j++;
+      } else {
+        diffs++;
+        if (diffs > 1) return false;
+        j++;
+      }
+    }
+    return true;
+  }
+
+  static String canonicalize(String normalized) {
+    if (normalized.isEmpty) return normalized;
+    var text = ' $normalized ';
+    for (final (bad, good) in _multiwordRepairs) {
+      if (text.contains(' $bad ')) {
+        text = text.replaceAll(' $bad ', ' $good ');
+      }
+    }
+    final outTokens = <String>[];
+    for (final tok in text.trim().split(' ')) {
+      if (tok.isEmpty) continue;
+      final mapped = _tokenAliases[tok];
+      if (mapped != null) {
+        outTokens.add(mapped);
+        continue;
+      }
+      if (tok.length >= 5 && !_knownSafeTokens.contains(tok)) {
+        final matches = _fuzzyTargets
+            .where((target) => _isEditDistanceOne(tok, target))
+            .toList();
+        if (matches.length == 1) {
+          outTokens.add(matches.first);
+          continue;
+        }
+      }
+      outTokens.add(tok);
+    }
+    return outTokens.join(' ');
+  }
+
   static bool _containsAny(String normalized, List<String> terms) {
     final padded = ' $normalized ';
     return terms.any((term) => padded.contains(' ${normalize(term)} '));
@@ -577,9 +818,9 @@ class VoiceCommandInterpreter {
     final activeAllowlist = (allowlist != null && allowlist.isNotEmpty)
         ? allowlist
         : defaultAllowlist.toSet();
-    final normalized = normalize(transcript);
+    final rawNormalized = normalize(transcript);
 
-    if (normalized.isEmpty) {
+    if (rawNormalized.isEmpty) {
       return LocalInterpretationResult(
         status: InterpretationStatus.unrecognized,
         normalizedTranscript: '',
@@ -590,7 +831,10 @@ class VoiceCommandInterpreter {
       );
     }
 
-    if (_containsAny(normalized, _negationTerms)) {
+    final normalized = canonicalize(rawNormalized);
+
+    if (_containsAny(rawNormalized, _negationTerms) ||
+        _containsAny(normalized, _negationTerms)) {
       return LocalInterpretationResult(
         status: InterpretationStatus.ambiguous,
         normalizedTranscript: normalized,
@@ -613,7 +857,9 @@ class VoiceCommandInterpreter {
       );
     }
 
-    if (_digits.hasMatch(transcript) || _containsAny(normalized, _unsupportedTerms)) {
+    if (_digits.hasMatch(transcript) ||
+        _containsAny(rawNormalized, _unsupportedTerms) ||
+        _containsAny(normalized, _unsupportedTerms)) {
       return LocalInterpretationResult(
         status: InterpretationStatus.unsupported,
         normalizedTranscript: normalized,
@@ -693,6 +939,20 @@ class VoiceCommandInterpreter {
           activeAllowlist.contains('PLACE_OBJECT')) {
         matched = ['PLACE_OBJECT'];
       }
+    } else if (tokens.any(_gripperObjectTokens.contains)) {
+      final hasOpen = tokens.any(_openGripperVerbs.contains);
+      final hasClose = tokens.any(_closeGripperVerbs.contains);
+      if (hasOpen &&
+          !hasClose &&
+          matched.every((c) => c == 'OPEN_GRIPPER') &&
+          activeAllowlist.contains('OPEN_GRIPPER')) {
+        matched = ['OPEN_GRIPPER'];
+      } else if (hasClose &&
+          !hasOpen &&
+          matched.every((c) => c == 'CLOSE_GRIPPER') &&
+          activeAllowlist.contains('CLOSE_GRIPPER')) {
+        matched = ['CLOSE_GRIPPER'];
+      }
     }
 
     if (matched.length > 1) {
@@ -709,13 +969,17 @@ class VoiceCommandInterpreter {
 
     if (matched.length == 1) {
       final cmd = matched.first;
+      final repairedNoteEn =
+          normalized != rawNormalized ? " (auto-corrected to '$normalized')" : '';
+      final repairedNoteAr =
+          normalized != rawNormalized ? " (تم تصحيح النطق تلقائياً إلى '$normalized')" : '';
       return LocalInterpretationResult(
         status: InterpretationStatus.valid,
         normalizedTranscript: normalized,
         command: cmd,
         explanation: isAr
-            ? 'تمت مطابقة "${transcript.trim()}" مع الأمر المعتمد $cmd.'
-            : 'Matched "${transcript.trim()}" to allowlisted command $cmd.',
+            ? 'تمت مطابقة "${transcript.trim()}"$repairedNoteAr مع الأمر المعتمد $cmd.'
+            : 'Matched "${transcript.trim()}"$repairedNoteEn to allowlisted command $cmd.',
       );
     }
 
