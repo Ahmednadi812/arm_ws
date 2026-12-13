@@ -117,6 +117,16 @@ _INCOMPLETE_TOKENS: frozenset[str] = frozenset(
     }
 )
 
+_PEN_OBJECT_TOKENS: frozenset[str] = frozenset(
+    {"pen", "pin", "pan", "pens", "pins", "object", "قلم", "القلم", "الشيء", "الجسم"}
+)
+_PICK_ACTION_TOKENS: frozenset[str] = frozenset(
+    {"grab", "grip", "pick", "pickup", "hold", "take", "get", "امسك", "التقط", "شيل", "هات", "ناولني", "خد"}
+)
+_PLACE_ACTION_TOKENS: frozenset[str] = frozenset(
+    {"place", "drop", "release", "leave", "put", "سيب", "حط", "ضع", "اترك", "نزل", "فك"}
+)
+
 
 _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
     ProvisionalCommandName.MOVE_LEFT: (
@@ -318,28 +328,64 @@ _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
         "pick_object",
         "pick pen",
         "pick the pen",
+        "pick a pen",
+        "pick pin",
+        "pick the pin",
+        "pick a pin",
         "pick up",
         "pick up pen",
         "pick up the pen",
+        "pick up a pen",
+        "pick up pin",
+        "pick up the pin",
+        "pick up a pin",
         "pickup",
         "pickup pen",
+        "pickup pin",
+        "grip pen",
+        "grip the pen",
+        "grip a pen",
+        "grip pin",
+        "grip the pin",
+        "grip a pin",
+        "grip object",
         "grab pen",
         "grab the pen",
+        "grab a pen",
+        "grab pin",
+        "grab the pin",
+        "grab a pin",
+        "grab pan",
         "grab object",
         "pick object",
         "hold pen",
         "hold the pen",
+        "hold a pen",
+        "hold pin",
+        "hold the pin",
         "take pen",
         "take the pen",
+        "take a pen",
+        "take pin",
+        "take the pin",
+        "get pen",
+        "get the pen",
+        "get pin",
+        "get the pin",
         "task one",
         "امسك القلم",
+        "امسك قلم",
         "التقط القلم",
+        "التقط قلم",
         "التقط",
         "شيل القلم",
+        "شيل قلم",
         "شيل",
         "هات القلم",
+        "هات قلم",
         "ناولني القلم",
         "خد القلم",
+        "خد قلم",
         "امسك الشيء",
         "امسك الجسم",
         "التقط الجسم",
@@ -352,21 +398,47 @@ _COMMAND_PHRASES: dict[ProvisionalCommandName, tuple[str, ...]] = {
         "place",
         "place pen",
         "place the pen",
+        "place a pen",
+        "place pin",
+        "place the pin",
+        "place a pin",
         "put down",
         "put down pen",
         "put down the pen",
+        "put down a pen",
+        "put down pin",
+        "put down the pin",
+        "put down a pin",
         "drop pen",
         "drop the pen",
+        "drop a pen",
+        "drop pin",
+        "drop the pin",
+        "drop a pin",
         "release pen",
         "release the pen",
+        "release a pen",
+        "release pin",
+        "release the pin",
+        "release a pin",
+        "leave pen",
+        "leave a pen",
         "leave the pen",
+        "leave pin",
+        "leave the pin",
         "task three",
         "حط القلم",
+        "حط قلم",
         "ضع القلم",
+        "ضع قلم",
         "سيب القلم",
+        "سيب قلم",
         "اترك القلم",
+        "اترك قلم",
         "نزل القلم",
+        "نزل قلم",
         "فك القلم",
+        "فك قلم",
         "وضع الافلات",
         "حط الشيء",
         "تاسك تلاته",
@@ -580,6 +652,21 @@ class BilingualCommandInterpreter:
                 matched_phrases = dominant
 
         matched_commands = list(matched_phrases.keys())
+
+        tokens = frozenset(normalized.split())
+        if tokens & _PEN_OBJECT_TOKENS:
+            has_pick = bool(tokens & _PICK_ACTION_TOKENS)
+            has_place = bool(tokens & _PLACE_ACTION_TOKENS)
+            if has_pick and not has_place and set(matched_commands) <= {
+                ProvisionalCommandName.CLOSE_GRIPPER,
+                ProvisionalCommandName.PICK_OBJECT,
+            }:
+                matched_commands = [ProvisionalCommandName.PICK_OBJECT]
+            elif has_place and not has_pick and set(matched_commands) <= {
+                ProvisionalCommandName.OPEN_GRIPPER,
+                ProvisionalCommandName.PLACE_OBJECT,
+            }:
+                matched_commands = [ProvisionalCommandName.PLACE_OBJECT]
 
         if len(matched_commands) > 1:
             return InterpretationOutcome(

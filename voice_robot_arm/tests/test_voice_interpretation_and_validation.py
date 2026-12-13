@@ -50,6 +50,16 @@ def test_interpret_english_and_egyptian_arabic_without_executing(
         ("نيم الذراع", "ar", "SLEEP"),
         ("تاسك 2", "ar", "SLEEP"),
         ("امسك", "ar", "CLOSE_GRIPPER"),
+        ("grip pen", "en", "PICK_OBJECT"),
+        ("grip pin", "en", "PICK_OBJECT"),
+        ("grab pin", "en", "PICK_OBJECT"),
+        ("grab a pen", "en", "PICK_OBJECT"),
+        ("grip my pin", "en", "PICK_OBJECT"),
+        ("امسك قلم", "ar", "PICK_OBJECT"),
+        ("drop pin", "en", "PLACE_OBJECT"),
+        ("release the pin", "en", "PLACE_OBJECT"),
+        ("سيب قلم", "ar", "PLACE_OBJECT"),
+        ("grip", "en", "CLOSE_GRIPPER"),
     ]
     for phrase, lang, expected_cmd in task_cases:
         task_resp = client.post(

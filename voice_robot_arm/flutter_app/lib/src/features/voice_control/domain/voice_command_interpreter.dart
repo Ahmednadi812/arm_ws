@@ -144,6 +144,49 @@ class VoiceCommandInterpreter {
     'القبضه',
   };
 
+  static const Set<String> _penObjectTokens = {
+    'pen',
+    'pin',
+    'pan',
+    'pens',
+    'pins',
+    'object',
+    'قلم',
+    'القلم',
+    'الشيء',
+    'الجسم',
+  };
+
+  static const Set<String> _pickActionTokens = {
+    'grab',
+    'grip',
+    'pick',
+    'pickup',
+    'hold',
+    'take',
+    'get',
+    'امسك',
+    'التقط',
+    'شيل',
+    'هات',
+    'ناولني',
+    'خد',
+  };
+
+  static const Set<String> _placeActionTokens = {
+    'place',
+    'drop',
+    'release',
+    'leave',
+    'put',
+    'سيب',
+    'حط',
+    'ضع',
+    'اترك',
+    'نزل',
+    'فك',
+  };
+
   static const Map<String, List<String>> _commandPhrases = {
     'MOVE_LEFT': [
       'move left',
@@ -333,28 +376,64 @@ class VoiceCommandInterpreter {
     'PICK_OBJECT': [
       'pick pen',
       'pick the pen',
+      'pick a pen',
+      'pick pin',
+      'pick the pin',
+      'pick a pin',
       'pick up',
       'pick up pen',
       'pick up the pen',
+      'pick up a pen',
+      'pick up pin',
+      'pick up the pin',
+      'pick up a pin',
       'pickup',
       'pickup pen',
+      'pickup pin',
+      'grip pen',
+      'grip the pen',
+      'grip a pen',
+      'grip pin',
+      'grip the pin',
+      'grip a pin',
+      'grip object',
       'grab pen',
       'grab the pen',
+      'grab a pen',
+      'grab pin',
+      'grab the pin',
+      'grab a pin',
+      'grab pan',
       'grab object',
       'pick object',
       'hold pen',
       'hold the pen',
+      'hold a pen',
+      'hold pin',
+      'hold the pin',
       'take pen',
       'take the pen',
+      'take a pen',
+      'take pin',
+      'take the pin',
+      'get pen',
+      'get the pen',
+      'get pin',
+      'get the pin',
       'task one',
       'امسك القلم',
+      'امسك قلم',
       'التقط القلم',
+      'التقط قلم',
       'التقط',
       'شيل القلم',
+      'شيل قلم',
       'شيل',
       'هات القلم',
+      'هات قلم',
       'ناولني القلم',
       'خد القلم',
+      'خد قلم',
       'امسك الشيء',
       'امسك الجسم',
       'التقط الجسم',
@@ -366,21 +445,47 @@ class VoiceCommandInterpreter {
       'place',
       'place pen',
       'place the pen',
+      'place a pen',
+      'place pin',
+      'place the pin',
+      'place a pin',
       'put down',
       'put down pen',
       'put down the pen',
+      'put down a pen',
+      'put down pin',
+      'put down the pin',
+      'put down a pin',
       'drop pen',
       'drop the pen',
+      'drop a pen',
+      'drop pin',
+      'drop the pin',
+      'drop a pin',
       'release pen',
       'release the pen',
+      'release a pen',
+      'release pin',
+      'release the pin',
+      'release a pin',
+      'leave pen',
+      'leave a pen',
       'leave the pen',
+      'leave pin',
+      'leave the pin',
       'task three',
       'حط القلم',
+      'حط قلم',
       'ضع القلم',
+      'ضع قلم',
       'سيب القلم',
+      'سيب قلم',
       'اترك القلم',
+      'اترك قلم',
       'نزل القلم',
+      'نزل قلم',
       'فك القلم',
+      'فك قلم',
       'وضع الافلات',
       'حط الشيء',
       'تاسك تلاته',
@@ -571,7 +676,24 @@ class VoiceCommandInterpreter {
       }
     }
 
-    final matched = matchedPhrases.keys.toList();
+    var matched = matchedPhrases.keys.toList();
+
+    final tokens = normalized.split(' ').toSet();
+    if (tokens.any(_penObjectTokens.contains)) {
+      final hasPick = tokens.any(_pickActionTokens.contains);
+      final hasPlace = tokens.any(_placeActionTokens.contains);
+      if (hasPick &&
+          !hasPlace &&
+          matched.every((c) => c == 'CLOSE_GRIPPER' || c == 'PICK_OBJECT') &&
+          activeAllowlist.contains('PICK_OBJECT')) {
+        matched = ['PICK_OBJECT'];
+      } else if (hasPlace &&
+          !hasPick &&
+          matched.every((c) => c == 'OPEN_GRIPPER' || c == 'PLACE_OBJECT') &&
+          activeAllowlist.contains('PLACE_OBJECT')) {
+        matched = ['PLACE_OBJECT'];
+      }
+    }
 
     if (matched.length > 1) {
       return LocalInterpretationResult(

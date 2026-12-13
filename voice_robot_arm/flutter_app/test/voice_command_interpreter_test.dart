@@ -25,6 +25,34 @@ void main() {
       );
       expect(res2.status, InterpretationStatus.valid);
       expect(res2.command, 'CLOSE_GRIPPER');
+
+      final gripPen = interpreter.interpret(
+        transcript: 'grip pen',
+        language: AppLanguage.en,
+      );
+      expect(gripPen.status, InterpretationStatus.valid);
+      expect(gripPen.command, 'PICK_OBJECT');
+
+      final gripPin = interpreter.interpret(
+        transcript: 'grip pin',
+        language: AppLanguage.en,
+      );
+      expect(gripPin.status, InterpretationStatus.valid);
+      expect(gripPin.command, 'PICK_OBJECT');
+
+      final grabAPin = interpreter.interpret(
+        transcript: 'grab a pin',
+        language: AppLanguage.en,
+      );
+      expect(grabAPin.status, InterpretationStatus.valid);
+      expect(grabAPin.command, 'PICK_OBJECT');
+
+      final dropPin = interpreter.interpret(
+        transcript: 'drop pin',
+        language: AppLanguage.en,
+      );
+      expect(dropPin.status, InterpretationStatus.valid);
+      expect(dropPin.command, 'PLACE_OBJECT');
     });
 
     test('maps Egyptian and MSA Arabic phrases with normalization', () {
@@ -55,6 +83,13 @@ void main() {
       );
       expect(grabPen.status, InterpretationStatus.valid);
       expect(grabPen.command, 'PICK_OBJECT');
+
+      final grabPenNoAl = interpreter.interpret(
+        transcript: 'امسك قلم',
+        language: AppLanguage.ar,
+      );
+      expect(grabPenNoAl.status, InterpretationStatus.valid);
+      expect(grabPenNoAl.command, 'PICK_OBJECT');
 
       final placePen = interpreter.interpret(
         transcript: 'سيب القلم',
